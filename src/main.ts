@@ -438,7 +438,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const eg = new THREE.SphereGeometry(0.55 - tier * 0.2, 7, 5);
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.26, Math.sin(ang) * rad * 0.55),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.75, ang, -Math.cos(ang) * 0.75)),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.95, ang, -Math.cos(ang) * 0.95)),
       new THREE.Vector3(1.55, 0.42, 1.15),
     );
     eg.applyMatrix4(m4);
@@ -458,7 +458,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
   foliageGeo.computeVertexNormals();
-  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, envMapIntensity: 0.4 }), 170)];
+  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, envMapIntensity: 0.15 }), 170)];
   const trunkParts: THREE.BufferGeometry[] = [];
   const mainTrunk = new THREE.CylinderGeometry(0.13, 0.19, 1.5, 7);
   mainTrunk.translate(0, 0.75, 0);
@@ -501,7 +501,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   const treeColor = new THREE.Color();
   for (let i = 0; i < 170; i++) {
-    treeColor.setHSL(0.3 + rand() * 0.04, 0.42, 0.13 + rand() * 0.08);
+    treeColor.setHSL(0.3 + rand() * 0.04, 0.42, 0.1 + rand() * 0.07);
     for (const layer of coneLayers) layer.setColorAt(i, treeColor);
   }
   for (const layer of coneLayers) {
@@ -610,14 +610,14 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
     const profile: [number, number][] = [[1, 0], [0.88, 0.16], [0.68, 0.36], [0.5, 0.55], [0.33, 0.72], [0.18, 0.85], [0.06, 0.95], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
-    const geo = new THREE.LatheGeometry(pts, 15);
+    const geo = new THREE.LatheGeometry(pts, 19);
     const p = geo.getAttribute('position');
     const cols = new Float32Array(p.count * 3);
     for (let vi = 0; vi < p.count; vi++) {
       const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
       const ang = Math.atan2(vz, vx);
       const hgt = vy / height;
-      const n = Math.sin(ang * 3 + seed) * 0.22 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.11;
+      const n = Math.sin(ang * 3 + seed) * 0.3 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.16;
       const radial = 1 + n * (1 - hgt * 0.4);
       p.setXYZ(vi, vx * radial, vy + Math.sin(ang * 5 + seed) * height * 0.03 * (1 - hgt), vz * radial);
       const patch = 0.5 + 0.5 * Math.sin(ang * 9 + seed * 3 + vy * 0.2);
@@ -648,7 +648,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     cone.position.set(sm.p.x + sm.right.x * off, baseY, sm.p.z + sm.right.z * off);
     cone.rotation.y = mr() * Math.PI;
     scene.add(cone);
-    if (mr() < 0.7) {
+    {
       const satH = h * (0.4 + mr() * 0.2);
       const sat = new THREE.Mesh(makePeakGeo(radius * 0.45, satH, i * 2.3 + 7), mats[(i + 1) % 3]);
       sat.position.set(
@@ -896,6 +896,27 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     roofSlab.position.set(mesh.position.x, mesh.position.y + h / 2 + 0.11, mesh.position.z);
     roofSlab.rotation.y = mesh.rotation.y;
     scene.add(mesh, roofSlab);
+    if (rand() < 0.4) {
+      const gableMat = new THREE.MeshStandardMaterial({ color: 0x4a4d4f, roughness: 1 });
+      const gHalf = bw / 2 + 0.3;
+      const gRise = 0.85;
+      const gLen = Math.hypot(gHalf, gRise);
+      const gAng = Math.atan2(gRise, gHalf);
+      const cy = Math.cos(mesh.rotation.y);
+      const sy = Math.sin(mesh.rotation.y);
+      for (const sx of [-1, 1]) {
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(gLen, 0.09, bd + 0.5), gableMat);
+        const lx = sx * gHalf / 2;
+        slab.position.set(
+          mesh.position.x + lx * cy,
+          mesh.position.y + h / 2 + 0.18 + gRise / 2,
+          mesh.position.z - lx * sy,
+        );
+        slab.rotation.y = mesh.rotation.y;
+        slab.rotation.z = sx * -gAng;
+        scene.add(slab);
+      }
+    }
     if (rand() < 0.75) {
       const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.95, 10), new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.6, metalness: 0.3 }));
       tank.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.4, mesh.position.y + h / 2 + 0.65, mesh.position.z + (rand() - 0.5) * bd * 0.4);
@@ -1251,6 +1272,15 @@ function makeFigure(bodyColor: number, withPack = false): THREE.Group {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), hairMat);
   hair.scale.set(1, 0.78, 1.02);
   hair.position.set(0, 1.72, -0.025);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1a1512 });
+  for (const sx of [-1, 1]) {
+    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.02, 0.012), eyeMat);
+    eye.position.set(sx * 0.052, 1.69, 0.122);
+    g.add(eye);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.014, 0.012), eyeMat);
+  mouth.position.set(0, 1.595, 0.12);
+  g.add(mouth);
   if (!withPack) {
     const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.07, 12), hairMat);
     cap.position.y = 1.78;

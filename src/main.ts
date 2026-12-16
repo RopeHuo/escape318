@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import './style.css';
 
 /* ============================================================
@@ -65,6 +66,10 @@ appEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x8fa6b8);
 scene.fog = new THREE.FogExp2(0x8fa6b8, 0.0016);
+// 环境反射（低强度，让车漆/玻璃/金属有真实高光层次，户外不泛白）
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.32;
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 3000);
 
@@ -212,7 +217,7 @@ const rand = mulberry32(20261216);
 
 // ---------- 地形 ----------
 {
-  const rows = 180;
+  const rows = 320;
   const offsets = [-260, -140, -60, -25, -11, 11, 25, 60, 140, 260];
   const cols = offsets.length;
   const positions: number[] = [];
@@ -223,12 +228,12 @@ const rand = mulberry32(20261216);
   const gc = document.createElement('canvas');
   gc.width = gc.height = 256;
   const gctx = gc.getContext('2d')!;
-  gctx.fillStyle = '#d9d9d9';
+  gctx.fillStyle = '#cfcfcf';
   gctx.fillRect(0, 0, 256, 256);
   const gr = mulberry32(2026);
   for (let i = 0; i < 4200; i++) {
     const v = 165 + Math.floor(gr() * 80);
-    gctx.fillStyle = `rgba(${v},${v},${v - 6},${0.25 + gr() * 0.4})`;
+    gctx.fillStyle = `rgba(${v},${v},${v - 6},${0.35 + gr() * 0.45})`;
     gctx.fillRect(gr() * 256, gr() * 256, 2 + gr() * 3, 2 + gr() * 3);
   }
   const groundTex = new THREE.CanvasTexture(gc);
@@ -237,7 +242,8 @@ const rand = mulberry32(20261216);
   const grassA = new THREE.Color(0x46613a);
   const grassB = new THREE.Color(0x71804f);
   const prairieC = new THREE.Color(0x8a8a5f);
-  const rockC = new THREE.Color(0x7d7264);
+  const alpineC = new THREE.Color(0x74755a);
+  const rockC = new THREE.Color(0x66605a);
   const snowC = new THREE.Color(0xe8edf0);
   const tmpC = new THREE.Color();
   for (let i = 0; i < rows; i++) {
@@ -253,8 +259,9 @@ const rand = mulberry32(20261216);
       const relH = y - s.p.y;
       const rockAmt = Math.min(0.85, THREE.MathUtils.smoothstep(relH, 4, 34) * 0.75 + THREE.MathUtils.smoothstep(y, 55, 120) * 0.5);
       tmpC.lerp(rockC, rockAmt);
+      tmpC.lerp(alpineC, THREE.MathUtils.smoothstep(y, 105, 155) * 0.45);
       // 地面雪盖只作斑驳（垭口真实地面是碎石与残雪），雪峰本体由远山锥体承担
-      let snowAmt = THREE.MathUtils.smoothstep(y, 122, 152) * 0.35;
+      let snowAmt = THREE.MathUtils.smoothstep(y, 122, 152) * 0.15;
       // 毛垭草原段（理塘一带，u>0.9）是高寒草甸而非积雪面
       if (u > 0.9) {
         const k = THREE.MathUtils.smoothstep(u, 0.9, 0.96);
@@ -345,6 +352,8 @@ function makeRibbon(centerOff: number, width: number, yOff: number, color: numbe
 scene.add(makeRibbon(0, 7.2, 0.06, 0xffffff, asphaltTexture));
 scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xd8dde0));
 scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
+scene.add(makeRibbon(-4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
+scene.add(makeRibbon(4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
 
 // 中线虚线
 {
@@ -367,7 +376,7 @@ scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
 
 // ---------- 树木（成都平原段的灰盒点缀） ----------
 {
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+  const leafTints = [0xa8a8a8, 0xcacaca, 0xececec];
   const layerGeos = [
     new THREE.ConeGeometry(1.5, 2.2, 8),
     new THREE.ConeGeometry(1.12, 1.9, 8),
@@ -376,7 +385,9 @@ scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
   layerGeos[0].translate(0, 1.9, 0);
   layerGeos[1].translate(0, 3.1, 0);
   layerGeos[2].translate(0, 4.2, 0);
-  const coneLayers = layerGeos.map((geo) => new THREE.InstancedMesh(geo, leafMat, 170));
+  const coneLayers = layerGeos.map(
+    (geo, li) => new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: leafTints[li], roughness: 1 }), 170),
+  );
   const trunkGeo = new THREE.CylinderGeometry(0.14, 0.2, 1.4, 6);
   trunkGeo.translate(0, 0.7, 0);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 170);
@@ -591,7 +602,7 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
 interface BikeBuild { group: THREE.Group; rider: THREE.Group; wheels: THREE.Group[] }
 function buildBike(): BikeBuild {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x46523f, roughness: 0.55, metalness: 0.15 });
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x46523f, roughness: 0.38, metalness: 0.3 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.8 });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.35, metalness: 0.6 });
   const boxMat = new THREE.MeshStandardMaterial({ color: 0x2f3532, roughness: 0.7 });
@@ -784,19 +795,42 @@ scene.add(playerFigure);
 // ---------- 建筑 ----------
 function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: number, windows = false): THREE.Group {
   const g = new THREE.Group();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: makeFacadeTexture(wall), roughness: 1 }));
+  const wallTex = makeFacadeTexture(wall);
+  wallTex.wrapS = THREE.RepeatWrapping;
+  wallTex.repeat.set(Math.max(1, Math.round(w / 3)), 1);
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: wallTex, roughness: 1 }));
   walls.position.y = h / 2;
   g.add(walls);
-  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.74, 1.05, 4), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 1 }));
-  roof.position.y = h + 0.52;
-  roof.rotation.y = Math.PI / 4;
-  roof.scale.z = d / w;
-  g.add(roof);
+  // 双坡瓦屋顶（沿纵深方向起脊），替代之前的金字塔锥顶
+  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 1, side: THREE.DoubleSide });
+  const halfW = w / 2 + 0.35;
+  const rise = 1.4;
+  const slopeLen = Math.hypot(halfW, rise);
+  const slopeAng = Math.atan2(rise, halfW);
+  for (const sx of [-1, 1]) {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.09, d + 0.5), roofMat);
+    slab.position.set(sx * halfW / 2, h + rise / 2, 0);
+    slab.rotation.z = sx * -slopeAng;
+    g.add(slab);
+  }
+  const gableShape = new THREE.Shape();
+  gableShape.moveTo(-w / 2, 0);
+  gableShape.lineTo(w / 2, 0);
+  gableShape.lineTo(0, rise);
+  gableShape.lineTo(-w / 2, 0);
+  for (const sz of [-1, 1]) {
+    const gable = new THREE.Mesh(new THREE.ShapeGeometry(gableShape), roofMat);
+    gable.position.set(0, h, sz * (d / 2));
+    if (sz < 0) gable.rotation.y = Math.PI;
+    g.add(gable);
+  }
   if (windows) {
-    const winMat = new THREE.MeshBasicMaterial({ color: 0xffb45c });
+    const litMat = new THREE.MeshBasicMaterial({ color: 0xffb45c });
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1d242e, roughness: 0.3, metalness: 0.2 });
     for (let fy = 0; fy < 2; fy++) {
       for (let fx = -1; fx <= 1; fx++) {
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), winMat);
+        const lit = (fx + fy + 2) % 3 === 0;
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), lit ? litMat : darkMat);
         win.position.set(fx * (w / 3.2), 1.6 + fy * 2.1, d / 2 + 0.02);
         g.add(win);
       }

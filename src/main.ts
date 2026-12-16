@@ -94,6 +94,8 @@ const skyUniforms = {
   topColor: { value: new THREE.Color(0x7490ad) },
   horizonColor: { value: new THREE.Color(0xe3cda6) },
   bottomColor: { value: new THREE.Color(0x8b9aa5) },
+  sunDirection: { value: new THREE.Vector3(-0.4, 0.62, -0.55).normalize() },
+  sunsetMix: { value: 0 },
 };
 const skyMesh = new THREE.Mesh(
   new THREE.SphereGeometry(2400, 24, 12),
@@ -112,12 +114,18 @@ const skyMesh = new THREE.Mesh(
       uniform vec3 topColor;
       uniform vec3 horizonColor;
       uniform vec3 bottomColor;
+      uniform vec3 sunDirection;
+      uniform float sunsetMix;
       varying vec3 vWorldPosition;
       void main() {
-        float h = normalize(vWorldPosition - cameraPosition).y;
+        vec3 dir = normalize(vWorldPosition - cameraPosition);
+        float h = dir.y;
         vec3 col = h >= 0.0
           ? mix(horizonColor, topColor, pow(h, 0.55))
           : mix(horizonColor, bottomColor, pow(-h, 0.6));
+        float sd = max(dot(dir, sunDirection), 0.0);
+        col += vec3(1.0, 0.86, 0.62) * pow(sd, 240.0) * (0.45 + sunsetMix * 0.95);
+        col += mix(vec3(1.0, 0.9, 0.72), vec3(1.0, 0.55, 0.26), sunsetMix) * pow(sd, 6.0) * (0.09 + sunsetMix * 0.24);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -648,11 +656,11 @@ scene.add(makeRibbon(0.42, 0.55, 0.075, 0xa8adb0, asphaltTexture));
 
 // 路旁散石（近景地面不再光秃）
 {
-  const rockGeo = new THREE.DodecahedronGeometry(0.5, 0);
-  const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 140);
+  const rockGeo = new THREE.DodecahedronGeometry(0.5, 1);
+  const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 240);
   const rd = new THREE.Object3D();
   const rCol = new THREE.Color();
-  for (let i = 0; i < 140; i++) {
+  for (let i = 0; i < 240; i++) {
     const u = rand();
     const sm = sampleAtDist(u * ROUTE_LEN);
     const side = rand() < 0.5 ? -1 : 1;
@@ -747,7 +755,9 @@ scene.add(makeRibbon(0.42, 0.55, 0.075, 0xa8adb0, asphaltTexture));
     td.scale.set(sc, sc * (0.8 + rand() * 0.5), sc);
     td.updateMatrix();
     tufts.setMatrixAt(placedTufts, td.matrix);
-    tufts.setColorAt(placedTufts, tCol.setHSL(0.25, 0.15, 0.72 + rand() * 0.25));
+    // 高海拔草丛转干黄（512 色相绿→草黄，饱和升、亮度略降）
+    const dryAmt = THREE.MathUtils.smoothstep(sm.p.y, 68, 100);
+    tufts.setColorAt(placedTufts, tCol.setHSL(0.25 - dryAmt * 0.12, 0.15 + dryAmt * 0.22, 0.72 + rand() * 0.25 - dryAmt * 0.09));
     placedTufts++;
   }
   for (let i = placedTufts; i < 340; i++) {
@@ -1748,12 +1758,17 @@ function makeFigure(bodyColor: number, withPack = false): THREE.Group {
     leg.position.set(sx * 0.11, 0.42, 0);
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.09, 0.25), new THREE.MeshStandardMaterial({ color: 0x1e1c1a, roughness: 0.9 }));
     boot.position.set(sx * 0.11, 0.05, 0.05);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.42, 4, 10), jacket);
-    arm.position.set(sx * 0.3, 1.04, 0);
-    arm.rotation.z = sx * 0.14;
+    const upperArmF = new THREE.Mesh(new THREE.CapsuleGeometry(0.058, 0.24, 4, 10), jacket);
+    upperArmF.position.set(sx * 0.31, 1.2, 0.01);
+    upperArmF.rotation.z = sx * 0.12;
+    const elbowF = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), jacket);
+    elbowF.position.set(sx * 0.335, 1.04, 0.03);
+    const forearmF = new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.22, 4, 10), jacket);
+    forearmF.position.set(sx * 0.33, 0.92, 0.085);
+    forearmF.rotation.x = -0.45;
     const hand = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), skin);
-    hand.position.set(sx * 0.34, 0.74, 0);
-    g.add(leg, boot, arm, hand);
+    hand.position.set(sx * 0.33, 0.8, 0.15);
+    g.add(leg, boot, upperArmF, elbowF, forearmF, hand);
   }
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.45, 4, 12), jacket);
   torso.position.y = 1.08;
@@ -3058,6 +3073,8 @@ const SKY_STOPS = [
 ];
 const SUN_DAY = new THREE.Color(0xffe3b3);
 const SUN_SET = new THREE.Color(0xff9a55);
+const SUN_DIR_DAY = new THREE.Vector3(-0.4, 0.62, -0.55).normalize();
+const SUN_DIR_SET = new THREE.Vector3(-0.22, 0.1, -1).normalize();
 function updateSky() {
   // 两段日落：折多山垭口（第一章高潮）与理塘毛垭草原（第二章终点），中间回到白天
   const sunset1 = smoothstep(SUMMIT_S - 450, SUMMIT_S, sDist) * (1 - smoothstep(SUMMIT_S, SUMMIT_S + 500, sDist));
@@ -3093,6 +3110,8 @@ function updateSky() {
   (scene.fog as THREE.FogExp2).density = density;
   sun.intensity = 1.55 - sunset * 0.45;
   sun.color.lerpColors(SUN_DAY, SUN_SET, sunset);
+  skyUniforms.sunsetMix.value = sunset;
+  skyUniforms.sunDirection.value.lerpVectors(SUN_DIR_DAY, SUN_DIR_SET, sunset).normalize();
   headlight.intensity = 16 + sunset * 26;
 }
 

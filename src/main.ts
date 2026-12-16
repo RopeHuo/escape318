@@ -235,9 +235,21 @@ const rand = mulberry32(20261216);
   gctx.fillStyle = '#cfcfcf';
   gctx.fillRect(0, 0, 256, 256);
   const gr = mulberry32(2026);
+  // 大斑块（软边）：打破平原整片平色，尺度约 1.5–6m
+  for (let i = 0; i < 300; i++) {
+    const bx = gr() * 256, by = gr() * 256, brad = 14 + gr() * 46;
+    const bv = 105 + Math.floor(gr() * 85);
+    const bgrad = gctx.createRadialGradient(bx, by, 0, bx, by, brad);
+    bgrad.addColorStop(0, `rgba(${bv},${bv},${bv - 8},${0.16 + gr() * 0.22})`);
+    bgrad.addColorStop(1, `rgba(${bv},${bv},${bv - 8},0)`);
+    gctx.fillStyle = bgrad;
+    gctx.beginPath();
+    gctx.arc(bx, by, brad, 0, Math.PI * 2);
+    gctx.fill();
+  }
   for (let i = 0; i < 4200; i++) {
-    const v = 165 + Math.floor(gr() * 80);
-    gctx.fillStyle = `rgba(${v},${v},${v - 6},${0.35 + gr() * 0.45})`;
+    const v = 110 + Math.floor(gr() * 130);
+    gctx.fillStyle = `rgba(${v},${v},${v - 6},${0.3 + gr() * 0.5})`;
     gctx.fillRect(gr() * 256, gr() * 256, 2 + gr() * 3, 2 + gr() * 3);
   }
   const groundTex = new THREE.CanvasTexture(gc);
@@ -274,7 +286,7 @@ const rand = mulberry32(20261216);
       }
       tmpC.lerp(snowC, snowAmt);
       colors.push(tmpC.r, tmpC.g, tmpC.b);
-      uvs.push(x / 16, z / 16);
+      uvs.push(x / 11, z / 11);
     }
   }
   for (let i = 0; i < rows - 1; i++) {
@@ -928,9 +940,12 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     );
     mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2 - 0.35, s.p.z + s.right.z * off);
     mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z) + (rand() - 0.5) * 0.36;
+    const rtex = tileTex.clone();
+    rtex.needsUpdate = true;
+    rtex.repeat.set(Math.max(1, Math.round(bw / 1.6)), Math.max(1, Math.round(bd / 1.6)));
     const roofSlab = new THREE.Mesh(
       new THREE.BoxGeometry(bw + 0.5, 0.22, bd + 0.5),
-      new THREE.MeshStandardMaterial({ color: 0x4a4d4f, roughness: 1 }),
+      new THREE.MeshStandardMaterial({ map: rtex, color: 0x9aa0a2, roughness: 1 }),
     );
     roofSlab.position.set(mesh.position.x, mesh.position.y + h / 2 + 0.11, mesh.position.z);
     roofSlab.rotation.y = mesh.rotation.y;
@@ -1229,7 +1244,15 @@ function buildBike(): BikeBuild {
   const topLid = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.42), lidMat);
   topLid.position.set(0, 1.03, -0.8);
   g.add(topBox, topLid);
-  const rollBagTop = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.52, 12), new THREE.MeshStandardMaterial({ color: 0x4a4d42, roughness: 1 }));
+  // 尾箱背面凹板 + 反光条 + 锁扣（追逐镜头正对尾箱背面）
+  const topRearPanel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.17, 0.02), lidMat);
+  topRearPanel.position.set(0, 0.89, -1.01);
+  const topReflector = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.02), new THREE.MeshBasicMaterial({ color: 0xff5544 }));
+  topReflector.position.set(0, 0.89, -1.025);
+  const topLatch = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.09, 0.03), metalMat);
+  topLatch.position.set(0, 1.0, -1.01);
+  g.add(topRearPanel, topReflector, topLatch);
+  const rollBagTop = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.28, 4, 12), new THREE.MeshStandardMaterial({ color: 0x4a4d42, roughness: 1 }));
   rollBagTop.rotation.z = Math.PI / 2;
   rollBagTop.position.set(0, 1.2, -0.8);
   g.add(rollBagTop);
@@ -1312,7 +1335,7 @@ function buildBike(): BikeBuild {
   helmetPeak.rotation.x = -0.25;
   const chinBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.14), helmet.material as THREE.MeshStandardMaterial);
   chinBar.position.set(0, 1.5, 0.17);
-  const rollBag = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 10), new THREE.MeshStandardMaterial({ color: 0x5a5c48, roughness: 1 }));
+  const rollBag = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.24, 4, 10), new THREE.MeshStandardMaterial({ color: 0x5a5c48, roughness: 1 }));
   rollBag.rotation.z = Math.PI / 2;
   rollBag.rotation.x = 0.32;
   rollBag.position.set(0, 1.0, -0.3);
@@ -2106,11 +2129,11 @@ const clouds: THREE.Sprite[] = [];
   const ctex = new THREE.CanvasTexture(cc);
   ctex.colorSpace = THREE.SRGBColorSpace;
   const cr2 = mulberry32(1234);
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 30; i++) {
     const u = cr2();
     const sm = sampleAtDist(u * ROUTE_LEN);
     const off = (cr2() - 0.5) * 520;
-    const mat = new THREE.SpriteMaterial({ map: ctex, transparent: true, opacity: 0.35 + cr2() * 0.3, depthWrite: false });
+    const mat = new THREE.SpriteMaterial({ map: ctex, transparent: true, opacity: 0.42 + cr2() * 0.36, depthWrite: false, fog: false });
     const sp = new THREE.Sprite(mat);
     sp.position.set(sm.p.x + sm.right.x * off, sm.p.y + 95 + cr2() * 80, sm.p.z + sm.right.z * off);
     sp.scale.set(90 + cr2() * 90, 26 + cr2() * 20, 1);

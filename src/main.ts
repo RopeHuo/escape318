@@ -229,7 +229,7 @@ const rand = mulberry32(20261216);
 
 // ---------- 地形 ----------
 {
-  const rows = 320;
+  const rows = 448;
   const offsets = [-260, -140, -60, -25, -11, 11, 25, 60, 140, 260];
   const cols = offsets.length;
   const positions: number[] = [];
@@ -280,6 +280,9 @@ const rand = mulberry32(20261216);
       positions.push(x, y, z);
       const n = 0.5 + 0.5 * Math.sin(u * 820 + off * 2.1) * Math.sin(u * 260 - off * 0.7);
       tmpC.lerpColors(grassA, grassB, n * 0.55);
+      // 高频斑块（~12m 尺度，与密排顶点同频，破高原大面平色）
+      const n2 = 0.5 + 0.5 * Math.sin(u * 1600 + off * 4.7) * Math.sin(u * 1050 - off * 3.1);
+      tmpC.multiplyScalar(0.91 + n2 * 0.16);
       const relH = y - s.p.y;
       const rockAmt = Math.min(0.85, THREE.MathUtils.smoothstep(relH, 4, 34) * 0.75 + THREE.MathUtils.smoothstep(y, 55, 120) * 0.5);
       tmpC.lerp(rockC, rockAmt);
@@ -774,9 +777,9 @@ scene.add(makeRibbon(0.42, 0.55, 0.075, 0xa8adb0, asphaltTexture));
 {
   const mr = mulberry32(777);
   const mats = [0x5d7186, 0x516478, 0x687b8c].map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, vertexColors: true }),
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, vertexColors: true }),
   );
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, flatShading: true, vertexColors: true });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, vertexColors: true });
   function jitterMountainGeo(geo: THREE.BufferGeometry, amt: number) {
     const p = geo.getAttribute('position');
     for (let vi = 0; vi < p.count; vi++) {
@@ -1382,6 +1385,22 @@ function buildBike(): BikeBuild {
     disc.rotation.z = Math.PI / 2;
     disc.position.x = 0.06;
     wg.add(hub, disc);
+    if (z > 0) {
+      // 前轮双侧刹车盘 + 打孔（两侧各 6 孔深色圆点）
+      const discL = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 16), metalMat);
+      discL.rotation.z = Math.PI / 2;
+      discL.position.x = -0.06;
+      wg.add(discL);
+      for (const hx of [-0.062, 0.062]) {
+        for (let hi = 0; hi < 6; hi++) {
+          const ha = (hi / 6) * Math.PI * 2 + 0.3;
+          const holeDot = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.026, 6), darkMat);
+          holeDot.rotation.z = Math.PI / 2;
+          holeDot.position.set(hx, Math.cos(ha) * 0.085, Math.sin(ha) * 0.085);
+          wg.add(holeDot);
+        }
+      }
+    }
     if (z < 0) {
       // 后链轮：左侧齿盘 + 12 齿（链条侧，步行侧视可见）
       const sprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.015, 18), darkMat);

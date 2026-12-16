@@ -431,14 +431,14 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   // 多枝合并松树：6 簇错位倾斜的树冠 + 顶点抖动，去掉规则叠锥感（单网格实例化复用）
   const pineRand = mulberry32(4242);
   const pineParts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 14; i++) {
-    const tier = i / 13;
+  for (let i = 0; i < 18; i++) {
+    const tier = i / 17;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
     const eg = new THREE.ConeGeometry(0.5 - tier * 0.15, 1.3, 6);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
-      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.26, Math.sin(ang) * rad * 0.55),
+      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.2, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
       new THREE.Vector3(1.3, 1, 1.3),
     );
@@ -446,7 +446,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     pineParts.push(eg);
   }
   const crown = new THREE.ConeGeometry(0.42, 1.1, 7);
-  crown.translate(0, 5.0, 0);
+  crown.translate(0, 5.3, 0);
   pineParts.push(crown);
   const foliageGeo = mergeGeometries(pineParts)!;
   const fp = foliageGeo.getAttribute('position');
@@ -611,7 +611,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
     const profile: [number, number][] = [[1, 0], [0.88, 0.16], [0.68, 0.36], [0.5, 0.55], [0.33, 0.72], [0.18, 0.85], [0.06, 0.95], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
-    const geo = new THREE.LatheGeometry(pts, 27);
+    const geo = new THREE.LatheGeometry(pts, 31);
     const p = geo.getAttribute('position');
     const cols = new Float32Array(p.count * 3);
     for (let vi = 0; vi < p.count; vi++) {
@@ -826,8 +826,8 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
     for (let colI = 0; colI < 3; colI++) {
       const x = 18 + colI * 38;
       const y = 18 + row * 44;
-      const w = 17;
-      const h = 24;
+      const w = 15 + Math.floor(r() * 7);
+      const h = 20 + Math.floor(r() * 8);
       const lit = r() < 0.16;
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
@@ -840,6 +840,10 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
         ctx.fillStyle = '#232b34';
       }
       ctx.fillRect(x, y, w, h);
+      if (!lit && r() < 0.25) {
+        ctx.fillStyle = 'rgba(96,88,76,0.92)';
+        ctx.fillRect(x, y, w, h);
+      }
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x + w / 2 - 1, y, 2, h);
       ctx.fillRect(x, y + h / 2 - 1, w, 2);
@@ -1090,6 +1094,12 @@ function buildBike(): BikeBuild {
   plate.position.set(0, 0.6, -1.03);
   plate.rotation.x = 0.2;
   g.add(radiator, skid, swingarm, chainRun, rearFender, plate);
+  const sideStand = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45, 6), darkMat);
+  sideStand.rotation.z = 0.5;
+  sideStand.position.set(-0.3, 0.2, 0.05);
+  sideStand.name = 'sideStand';
+  sideStand.visible = false;
+  g.add(sideStand);
   for (const sx of [-1, 1]) {
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.13, 8), darkMat);
     grip.rotation.z = Math.PI / 2;
@@ -1616,6 +1626,7 @@ const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8
   // 女骑手的车（灰盒复用）
   const herBike = buildBike();
   herBike.rider.visible = false;
+  herBike.group.traverse((o) => { if (o.name === 'sideStand') o.visible = true; });
   const hbPos = sm.p.clone().addScaledVector(sm.right, 4.2);
   herBike.group.position.set(hbPos.x, sm.p.y + 0.06, hbPos.z);
   herBike.group.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + 0.5;
@@ -2132,6 +2143,7 @@ function enterWalk(zone: Zone) {
   heroBike.group.position.copy(parkPos);
   heroBike.group.lookAt(parkPos.x + sm.tangent.x, parkPos.y, parkPos.z + sm.tangent.z);
   heroBike.rider.visible = false;
+  heroBike.group.traverse((o) => { if (o.name === 'sideStand') o.visible = true; });
   walkPos.copy(parkPos).addScaledVector(sm.right, 1.6);
   walkPos.y = heightAt(zone.u, 6.2);
   playerFigure.position.copy(walkPos);
@@ -2145,6 +2157,7 @@ function resumeRide() {
   lateral = 2.0;
   speed = 0;
   heroBike.rider.visible = true;
+  heroBike.group.traverse((o) => { if (o.name === 'sideStand') o.visible = false; });
   playerFigure.visible = false;
   mode = 'ride';
   promptEl.hidden = true;

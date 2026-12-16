@@ -431,13 +431,13 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   // 多枝合并松树：6 簇错位倾斜的树冠 + 顶点抖动，去掉规则叠锥感（单网格实例化复用）
   const pineRand = mulberry32(4242);
   const pineParts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 10; i++) {
-    const tier = i / 9;
+  for (let i = 0; i < 14; i++) {
+    const tier = i / 13;
     const ang = i * 2.4 + pineRand() * 0.5;
-    const rad = 0.95 - tier * 0.55;
-    const eg = new THREE.SphereGeometry(0.62 - tier * 0.25, 7, 5);
+    const rad = 1.0 - tier * 0.6;
+    const eg = new THREE.SphereGeometry(0.55 - tier * 0.2, 7, 5);
     const m4 = new THREE.Matrix4().compose(
-      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.55 + i * 0.34, Math.sin(ang) * rad * 0.55),
+      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.26, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.75, ang, -Math.cos(ang) * 0.75)),
       new THREE.Vector3(1.55, 0.42, 1.15),
     );
@@ -453,7 +453,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const vx = fp.getX(vi);
     const vy = fp.getY(vi);
     const vz = fp.getZ(vi);
-    const n = Math.sin(vx * 12.3 + vy * 7.7 + vz * 9.1) * 0.055 + Math.sin(vy * 23.7 + vx * 5.3) * 0.035;
+    const n = Math.sin(vx * 12.3 + vy * 7.7 + vz * 9.1) * 0.1 + Math.sin(vy * 23.7 + vx * 5.3) * 0.06;
     const rl = Math.hypot(vx, vz) || 1;
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
@@ -537,9 +537,9 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
 {
   const mr = mulberry32(777);
   const mats = [0x5d7186, 0x516478, 0x687b8c].map(
-    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }),
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true, vertexColors: true }),
   );
-  const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, flatShading: true });
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, flatShading: true, vertexColors: true });
   function jitterMountainGeo(geo: THREE.BufferGeometry, amt: number) {
     const p = geo.getAttribute('position');
     for (let vi = 0; vi < p.count; vi++) {
@@ -553,10 +553,11 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   function makePeakGeo(radius: number, height: number, seed: number): THREE.BufferGeometry {
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
-    const profile: [number, number][] = [[1, 0], [0.84, 0.22], [0.58, 0.48], [0.34, 0.72], [0.12, 0.9], [0.01, 1]];
+    const profile: [number, number][] = [[1, 0], [0.88, 0.16], [0.68, 0.36], [0.5, 0.55], [0.33, 0.72], [0.18, 0.85], [0.06, 0.95], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
     const geo = new THREE.LatheGeometry(pts, 15);
     const p = geo.getAttribute('position');
+    const cols = new Float32Array(p.count * 3);
     for (let vi = 0; vi < p.count; vi++) {
       const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
       const ang = Math.atan2(vz, vx);
@@ -564,7 +565,13 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
       const n = Math.sin(ang * 3 + seed) * 0.22 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.11;
       const radial = 1 + n * (1 - hgt * 0.4);
       p.setXYZ(vi, vx * radial, vy + Math.sin(ang * 5 + seed) * height * 0.03 * (1 - hgt), vz * radial);
+      const patch = 0.5 + 0.5 * Math.sin(ang * 9 + seed * 3 + vy * 0.2);
+      const lum = 0.72 + hgt * 0.4 + (patch - 0.5) * 0.18;
+      cols[vi * 3] = lum * 0.98;
+      cols[vi * 3 + 1] = lum;
+      cols[vi * 3 + 2] = lum * 1.06;
     }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geo.computeVertexNormals();
     return geo;
   }
@@ -818,9 +825,12 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     const h = 3.2 + rand() * 3.4;
     const bw = 6 + rand() * 3;
     const bd = 5 + rand() * 2;
+    const ftex = facades[i % facades.length].clone();
+    ftex.needsUpdate = true;
+    ftex.offset.set(rand(), rand() * 0.3);
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(bw, h, bd),
-      new THREE.MeshStandardMaterial({ map: facades[i % facades.length], roughness: 1 }),
+      new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }),
     );
     mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2, s.p.z + s.right.z * off);
     mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
@@ -831,6 +841,18 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     roofSlab.position.set(mesh.position.x, mesh.position.y + h / 2 + 0.11, mesh.position.z);
     roofSlab.rotation.y = mesh.rotation.y;
     scene.add(mesh, roofSlab);
+    if (rand() < 0.55) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.6, metalness: 0.3 }));
+      tank.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.4, mesh.position.y + h / 2 + 0.55, mesh.position.z + (rand() - 0.5) * bd * 0.4);
+      scene.add(tank);
+    }
+    if (rand() < 0.5) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 1.15), new THREE.MeshStandardMaterial({ color: 0x1d2c4a, roughness: 0.25, metalness: 0.4 }));
+      panel.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.35, mesh.position.y + h / 2 + 0.45, mesh.position.z + (rand() - 0.5) * bd * 0.35);
+      panel.rotation.y = mesh.rotation.y + (rand() - 0.5) * 0.3;
+      panel.rotation.x = -0.28;
+      scene.add(panel);
+    }
   }
 }
 
@@ -966,6 +988,12 @@ function buildBike(): BikeBuild {
   const rearFender = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.5), bodyMat);
   rearFender.position.set(0, 0.72, -0.8);
   rearFender.rotation.x = 0.35;
+  for (const sx of [-1, 1]) {
+    const rackRail = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.5, 6), metalMat);
+    rackRail.rotation.x = Math.PI / 2;
+    rackRail.position.set(sx * 0.18, 0.78, -0.7);
+    g.add(rackRail);
+  }
   const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.02), new THREE.MeshBasicMaterial({ color: 0xe8e6df }));
   plate.position.set(0, 0.6, -1.03);
   plate.rotation.x = 0.2;
@@ -1018,7 +1046,7 @@ function buildBike(): BikeBuild {
   }
   const windshield = new THREE.Mesh(
     new THREE.PlaneGeometry(0.44, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.32, roughness: 0.15, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.45, roughness: 0.15, side: THREE.DoubleSide }),
   );
   windshield.position.set(0, 1.14, 0.76);
   windshield.rotation.x = -0.35;
@@ -1058,6 +1086,10 @@ function buildBike(): BikeBuild {
   const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.06), jacketLight);
   backPanel.position.set(0, 1.22, -0.24);
   backPanel.rotation.x = 0.32;
+  const backHump = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), jacketLight);
+  backHump.scale.set(1.15, 0.75, 0.6);
+  backHump.position.set(0, 1.4, -0.2);
+  backHump.rotation.x = 0.32;
   const seamMat = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.95 });
   const seam1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), seamMat);
   seam1.position.set(0, 1.32, -0.285);
@@ -1087,7 +1119,7 @@ function buildBike(): BikeBuild {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
   belt.position.set(0, 0.99, -0.27);
   belt.rotation.x = 0.32;
-  rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
+  rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1.3, 0.8, 1);
@@ -1099,7 +1131,7 @@ function buildBike(): BikeBuild {
     const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), jacketLight);
     forearm.position.set(sx * 0.3, 1.12, 0.4);
     forearm.rotation.x = 1.25;
-    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), darkMat);
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a33, roughness: 0.8 }));
     glove.position.set(sx * 0.3, 1.05, 0.58);
     const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.3, 4, 10), pantsMat);
     thigh.position.set(sx * 0.24, 0.8, 0.02);
@@ -1107,8 +1139,8 @@ function buildBike(): BikeBuild {
     const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.28, 4, 10), pantsMat);
     shin.position.set(sx * 0.26, 0.55, 0.18);
     shin.rotation.x = 0.25;
-    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), darkMat);
-    boot.position.set(sx * 0.26, 0.4, 0.1);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.17, 0.27), darkMat);
+    boot.position.set(sx * 0.26, 0.44, 0.1);
     const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), jacketMat);
     elbowPad.position.set(sx * 0.33, 1.22, 0.3);
     rider.add(shoulder, upperArm, forearm, elbowPad, glove, thigh, shin, boot);

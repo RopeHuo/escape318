@@ -1153,6 +1153,11 @@ function buildBike(): BikeBuild {
     const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8c3a }));
     indicator.position.set(sx * 0.44, 0.72, -0.95);
     g.add(pannier, lid, rearStrip, indicator);
+    for (const cx of [-0.085, 0.085]) {
+      const cornerGuard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.02), metalMat);
+      cornerGuard.position.set(sx * 0.34 + cx, 0.55, -0.88);
+      g.add(cornerGuard);
+    }
     for (const lz of [-0.78, -0.46]) {
       const latch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.06), metalMat);
       latch.position.set(sx * 0.45, 0.68, lz);
@@ -1272,6 +1277,16 @@ function buildBike(): BikeBuild {
   const helmetRearLight = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.02), new THREE.MeshBasicMaterial({ color: 0xff5544 }));
   helmetRearLight.position.set(0, 1.6, -0.2);
   helmetRearLight.rotation.x = 0.35;
+  for (const sx of [-1, 1]) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.03, 0.02), darkMat);
+    vent.position.set(sx * 0.08, 1.68, -0.16);
+    vent.rotation.x = 0.35;
+    rider.add(vent);
+  }
+  const zipperPull = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.015), new THREE.MeshBasicMaterial({ color: 0xc9cdc6 }));
+  zipperPull.position.set(0, 1.42, -0.28);
+  zipperPull.rotation.x = 0.32;
+  rider.add(zipperPull);
   const strapMat = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.95 });
   const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.02), strapMat);
   strapL.position.set(-0.1, 1.24, -0.285);
@@ -1413,6 +1428,10 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   const lanternCap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.14), woodMat);
   lanternCap.position.set(-w * 0.22 + 0.78, 2.02, d / 2 + 0.12);
   g.add(lantern, lanternCap);
+  const doorCanopy = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.62), woodMat);
+  doorCanopy.position.set(-w * 0.22, 2.05, d / 2 + 0.3);
+  doorCanopy.rotation.x = -0.22;
+  g.add(doorCanopy);
   for (const sx of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, 0.1), woodMat);
     post.position.set(sx * (w / 2 - 0.18), h / 2, d / 2 + 0.04);

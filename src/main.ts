@@ -340,6 +340,46 @@ const rand = mulberry32(20261216);
   scene.add(skirt);
 }
 
+// 远景山脊层：路线两侧的低矮锯齿山脊带，与雾色融合提供纵深
+{
+  const ridgePos: number[] = [];
+  const ridgeCol: number[] = [];
+  const ridgeIdx: number[] = [];
+  const ridgeLow = new THREE.Color(0x9aa5a8);
+  const ridgeHigh = new THREE.Color(0x7e8b96);
+  const tmpR = new THREE.Color();
+  let vBase = 0;
+  for (const side of [-1, 1]) {
+    const segs = 46;
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const sm = sampleAtDist(u * ROUTE_LEN);
+      const peak = Math.max(16, 42 + 30 * Math.sin(i * 2.7 + side * 1.3) + 18 * Math.sin(i * 7.3 + 1.7));
+      const bx = sm.p.x + sm.right.x * side * 470;
+      const bz = sm.p.z + sm.right.z * side * 470;
+      const tx = sm.p.x + sm.right.x * side * 640;
+      const tz = sm.p.z + sm.right.z * side * 640;
+      ridgePos.push(bx, sm.p.y - 14, bz, tx, sm.p.y - 14 + peak, tz);
+      ridgeCol.push(ridgeLow.r, ridgeLow.g, ridgeLow.b);
+      tmpR.lerpColors(ridgeLow, ridgeHigh, Math.min(1, peak / 90));
+      ridgeCol.push(tmpR.r, tmpR.g, tmpR.b);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = vBase + i * 2, b = a + 1, c = a + 2, d = a + 3;
+      ridgeIdx.push(a, b, c, b, d, c);
+    }
+    vBase += (segs + 1) * 2;
+  }
+  const ridgeGeo = new THREE.BufferGeometry();
+  ridgeGeo.setAttribute('position', new THREE.Float32BufferAttribute(ridgePos, 3));
+  ridgeGeo.setAttribute('color', new THREE.Float32BufferAttribute(ridgeCol, 3));
+  ridgeGeo.setIndex(ridgeIdx);
+  ridgeGeo.computeVertexNormals();
+  const ridge = new THREE.Mesh(ridgeGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  ridge.name = 'terrain';
+  scene.add(ridge);
+}
+
 // ---------- 道路 ----------
 function makeAsphaltTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -557,6 +597,115 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
 }
 
 // ---------- 成都老小区（出发段建筑） ----------
+function canvasTex(w: number, h: number, draw: (ctx: CanvasRenderingContext2D, r: () => number) => void, seed: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d')!;
+  draw(ctx, mulberry32(seed));
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const paintTex = canvasTex(256, 256, (ctx, r) => {
+  ctx.fillStyle = '#4d5f45';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 260; i++) {
+    ctx.fillStyle = r() < 0.5 ? 'rgba(150,160,130,0.5)' : 'rgba(38,48,34,0.5)';
+    ctx.beginPath();
+    ctx.arc(r() * 256, r() * 256, 1 + r() * 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.strokeStyle = 'rgba(190,185,160,0.35)';
+  for (let i = 0; i < 16; i++) {
+    ctx.beginPath();
+    const x = r() * 256, y = r() * 256;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (r() - 0.5) * 60, y + (r() - 0.5) * 24);
+    ctx.stroke();
+  }
+  const dust = ctx.createLinearGradient(0, 170, 0, 256);
+  dust.addColorStop(0, 'rgba(178,158,120,0)');
+  dust.addColorStop(1, 'rgba(178,158,120,0.4)');
+  ctx.fillStyle = dust;
+  ctx.fillRect(0, 170, 256, 86);
+}, 11);
+const jacketTex = canvasTex(256, 256, (ctx, r) => {
+  ctx.fillStyle = '#2c2f33';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${r() * 0.05})`;
+    ctx.fillRect(r() * 256, r() * 256, 2, 2);
+  }
+  ctx.strokeStyle = 'rgba(12,12,14,0.7)';
+  ctx.lineWidth = 3;
+  for (const x of [64, 128, 192]) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, 256);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(200,200,200,0.22)';
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 22; i++) {
+    ctx.beginPath();
+    const x = r() * 256, y = r() * 256;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (r() - 0.5) * 46, y + (r() - 0.5) * 30);
+    ctx.stroke();
+  }
+}, 22);
+const boxTex = canvasTex(256, 256, (ctx, r) => {
+  ctx.fillStyle = '#3d4340';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = r() < 0.5 ? 'rgba(210,215,210,0.16)' : 'rgba(10,12,10,0.25)';
+    ctx.fillRect(r() * 256, r() * 256, 6 + r() * 30, 1.5);
+  }
+  ctx.strokeStyle = 'rgba(215,218,210,0.5)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(4, 4, 248, 248);
+  const dust = ctx.createLinearGradient(0, 180, 0, 256);
+  dust.addColorStop(0, 'rgba(170,152,118,0)');
+  dust.addColorStop(1, 'rgba(170,152,118,0.45)');
+  ctx.fillStyle = dust;
+  ctx.fillRect(0, 180, 256, 76);
+}, 33);
+const treadTex = canvasTex(128, 64, (ctx, r) => {
+  ctx.fillStyle = '#17181a';
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = '#2b2e31';
+  for (let i = 0; i < 4; i++) {
+    for (let j = 0; j < 2; j++) {
+      ctx.save();
+      ctx.translate(16 + i * 32, 16 + j * 32);
+      ctx.rotate((i % 2 === 0 ? -1 : 1) * 0.5);
+      ctx.fillRect(-11, -4, 22, 8);
+      ctx.restore();
+    }
+    void r;
+  }
+}, 44);
+treadTex.repeat.set(14, 1);
+const tileTex = canvasTex(256, 256, (ctx, r) => {
+  ctx.fillStyle = '#424850';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let row = 0; row < 8; row++) {
+    for (let colI = 0; colI < 8; colI++) {
+      const x = colI * 32;
+      const y = row * 32;
+      ctx.fillStyle = `rgba(${58 + Math.floor(r() * 22)},${64 + Math.floor(r() * 20)},${72 + Math.floor(r() * 18)},1)`;
+      ctx.beginPath();
+      ctx.arc(x + 16, y + 30, 15, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(8,10,12,0.55)';
+      ctx.fillRect(x, y + 27, 32, 4);
+    }
+  }
+}, 55);
+tileTex.repeat.set(3, 2);
+
 function makeFacadeTexture(base: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 128; c.height = 256;
@@ -705,16 +854,17 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
 interface BikeBuild { group: THREE.Group; rider: THREE.Group; wheels: THREE.Group[] }
 function buildBike(): BikeBuild {
   const g = new THREE.Group();
-  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x4d5f45, roughness: 0.38, metalness: 0.3 });
+  const bodyMat = new THREE.MeshStandardMaterial({ map: paintTex, roughness: 0.38, metalness: 0.3 });
+  const tireMat = new THREE.MeshStandardMaterial({ map: treadTex, roughness: 0.95 });
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.8 });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.35, metalness: 0.6 });
-  const boxMat = new THREE.MeshStandardMaterial({ color: 0x3d4340, roughness: 0.7 });
-  const lidMat = new THREE.MeshStandardMaterial({ color: 0x565e58, roughness: 0.65 });
+  const boxMat = new THREE.MeshStandardMaterial({ map: boxTex, roughness: 0.7 });
+  const lidMat = new THREE.MeshStandardMaterial({ map: boxTex, color: 0xb8beb8, roughness: 0.65 });
 
   const wheels: THREE.Group[] = [];
   for (const z of [0.78, -0.72]) {
     const wg = new THREE.Group();
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.09, 10, 24), darkMat);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.09, 10, 24), tireMat);
     tire.rotation.y = Math.PI / 2;
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 6, 20), metalMat);
     rim.rotation.y = Math.PI / 2;
@@ -841,8 +991,8 @@ function buildBike(): BikeBuild {
   g.add(lamp, tail);
 
   const rider = new THREE.Group();
-  const jacketMat = new THREE.MeshStandardMaterial({ color: 0x2e3236, roughness: 0.85 });
-  const jacketLight = new THREE.MeshStandardMaterial({ color: 0x3d4348, roughness: 0.85 });
+  const jacketMat = new THREE.MeshStandardMaterial({ map: jacketTex, roughness: 0.85 });
+  const jacketLight = new THREE.MeshStandardMaterial({ map: jacketTex, color: 0xd8d8d8, roughness: 0.85 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x474d42, roughness: 0.95 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b48f, roughness: 0.8 });
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.42, 4, 12), jacketMat);
@@ -871,22 +1021,41 @@ function buildBike(): BikeBuild {
   const helmetStripe = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.3), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.4 }));
   helmetStripe.position.set(0, 1.775, -0.01);
   helmetStripe.rotation.x = 0.35;
-  rider.add(torso, hips, head, helmet, visor, backPanel, reflector, helmetSpoiler, helmetStripe);
+  const helmetRearLight = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.02), new THREE.MeshBasicMaterial({ color: 0xff5544 }));
+  helmetRearLight.position.set(0, 1.6, -0.2);
+  helmetRearLight.rotation.x = 0.35;
+  const strapMat = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.95 });
+  const strapL = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.02), strapMat);
+  strapL.position.set(-0.1, 1.24, -0.285);
+  strapL.rotation.x = 0.32;
+  const strapR = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.02), strapMat);
+  strapR.position.set(0.1, 1.24, -0.285);
+  strapR.rotation.x = 0.32;
+  const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
+  belt.position.set(0, 0.99, -0.27);
+  belt.rotation.x = 0.32;
+  rider.add(torso, hips, head, helmet, visor, backPanel, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1, 0.8, 1);
     shoulder.position.set(sx * 0.24, 1.4, 0.02);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), jacketLight);
-    arm.position.set(sx * 0.27, 1.18, 0.32);
-    arm.rotation.x = 0.95;
+    const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.26, 4, 10), jacketLight);
+    upperArm.position.set(sx * 0.28, 1.28, 0.14);
+    upperArm.rotation.x = 0.55;
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), jacketLight);
+    forearm.position.set(sx * 0.3, 1.12, 0.4);
+    forearm.rotation.x = 1.25;
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), darkMat);
     glove.position.set(sx * 0.3, 1.05, 0.58);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.42, 4, 10), pantsMat);
-    leg.position.set(sx * 0.25, 0.66, -0.05);
-    leg.rotation.x = 1.2;
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.3, 4, 10), pantsMat);
+    thigh.position.set(sx * 0.24, 0.8, 0.02);
+    thigh.rotation.x = 1.35;
+    const shin = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.28, 4, 10), pantsMat);
+    shin.position.set(sx * 0.26, 0.55, 0.18);
+    shin.rotation.x = 0.25;
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), darkMat);
     boot.position.set(sx * 0.26, 0.4, 0.1);
-    rider.add(shoulder, arm, glove, leg, boot);
+    rider.add(shoulder, upperArm, forearm, glove, thigh, shin, boot);
   }
   g.add(rider);
   return { group: g, rider, wheels };
@@ -965,8 +1134,13 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   const beam = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.16, 0.1), woodMat);
   beam.position.set(0, h - 0.3, d / 2 + 0.05);
   g.add(door, beam);
+  for (const sx of [-1, 1]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, 0.1), woodMat);
+    post.position.set(sx * (w / 2 - 0.18), h / 2, d / 2 + 0.04);
+    g.add(post);
+  }
   // 双坡瓦屋顶（沿纵深方向起脊），替代之前的金字塔锥顶
-  const roofMat = new THREE.MeshStandardMaterial({ color: roofColor, roughness: 1, side: THREE.DoubleSide });
+  const roofMat = new THREE.MeshStandardMaterial({ map: tileTex, color: 0xcccccc, roughness: 1, side: THREE.DoubleSide });
   const halfW = w / 2 + 0.35;
   const rise = 1.4;
   const slopeLen = Math.hypot(halfW, rise);
@@ -1005,7 +1179,11 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
       frame.position.set(wx, h * 0.62, d / 2 + 0.03);
       const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.0), wx < 0 ? paneLit : paneDark);
       pane.position.set(wx, h * 0.62, d / 2 + 0.07);
-      g.add(frame, pane);
+      const shutterL = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, 0.04), woodMat);
+      shutterL.position.set(wx - 0.62, h * 0.62, d / 2 + 0.05);
+      const shutterR = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.05, 0.04), woodMat);
+      shutterR.position.set(wx + 0.62, h * 0.62, d / 2 + 0.05);
+      g.add(frame, pane, shutterL, shutterR);
     }
   }
   // 侧墙与背墙窗（避免步行视角看到整面空白墙）
@@ -1217,7 +1395,7 @@ const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8
   herBike.group.traverse((o) => {
     const m = o as THREE.Mesh;
     const mat = m.material as THREE.MeshStandardMaterial | undefined;
-    if (mat && mat.color && mat.color.getHex() === 0x4d5f45) mat.color.setHex(0x71563c);
+    if (mat && mat.map === paintTex) mat.color.setHex(0xa87f52);
   });
   scene.add(herBike.group);
 }

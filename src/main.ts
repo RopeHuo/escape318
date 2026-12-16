@@ -2350,13 +2350,51 @@ buildTunnel(GAOERSI_S - 95, GAOERSI_S + 95, '高尔寺山隧道', 'G318 · 海�
   const a = sm.p.clone().addScaledVector(zDir, -34).addScaledVector(sm.right, -15); a.y = deckY;
   const b = sm.p.clone().addScaledVector(zDir, 34).addScaledVector(sm.right, -15); b.y = deckY;
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8a7f6d, roughness: 1 });
-  for (const endP of [a, b]) {
+  const stoneDarkMat = new THREE.MeshStandardMaterial({ color: 0x776c5c, roughness: 1 });
+  const boltMat = new THREE.MeshStandardMaterial({ color: 0x2c2e30, roughness: 0.6, metalness: 0.5 });
+  const bridgeRy = Math.atan2(zDir.x, zDir.z);
+  for (const [endP, inward] of [[a, 1], [b, -1]] as const) {
     const tw = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.4, 1.2), stoneMat);
     tw.position.copy(endP);
     tw.position.y += 1.2;
+    tw.rotation.y = bridgeRy;
     scene.add(tw);
+    const twCap = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.28, 1.5), stoneDarkMat);
+    twCap.position.copy(endP);
+    twCap.position.y += 2.95;
+    twCap.rotation.y = bridgeRy;
+    const twBand = new THREE.Mesh(new THREE.BoxGeometry(1.32, 0.3, 1.32), stoneDarkMat);
+    twBand.position.copy(endP);
+    twBand.position.y += 2.15;
+    twBand.rotation.y = bridgeRy;
+    scene.add(twCap, twBand);
+    // 链锚栓：三股链在塔身内侧的锚固短柱
+    for (const sideOff of [-1.15, 1.15]) {
+      for (const dy of [0.98, 1.15, 1.32]) {
+        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.34, 6), boltMat);
+        bolt.position.copy(endP).addScaledVector(sm.right, sideOff).addScaledVector(zDir, inward * 0.68);
+        bolt.position.y = deckY + dy;
+        bolt.rotation.x = Math.PI / 2;
+        bolt.rotateY(bridgeRy);
+        scene.add(bolt);
+      }
+    }
   }
-  const plankMat = new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 1 });
+  const plankTex = canvasTex(128, 128, (ctx, r) => {
+    ctx.fillStyle = '#6e5a44';
+    ctx.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 70; i++) {
+      ctx.fillStyle = r() < 0.5 ? 'rgba(38,28,18,0.35)' : 'rgba(168,140,104,0.3)';
+      ctx.fillRect(0, r() * 128, 128, 1 + r() * 2);
+    }
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = 'rgba(30,22,14,0.5)';
+      ctx.beginPath();
+      ctx.ellipse(r() * 128, r() * 128, 3 + r() * 4, 2 + r() * 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, 88);
+  const plankMat = new THREE.MeshStandardMaterial({ map: plankTex, roughness: 1 });
   const segs = 22;
   for (let i = 0; i < segs; i++) {
     const tm = (i + 0.5) / segs;
@@ -2371,19 +2409,22 @@ buildTunnel(GAOERSI_S - 95, GAOERSI_S + 95, '高尔寺山隧道', 'G318 · 海�
   }
   const chainMat = new THREE.MeshStandardMaterial({ color: 0x2c2e30, roughness: 0.6, metalness: 0.5 });
   for (const sideOff of [-1.15, 1.15]) {
-    const pts: THREE.Vector3[] = [];
-    for (let i = 0; i <= 20; i++) {
-      const t = i / 20;
-      const p = a.clone().lerp(b, t);
-      p.y += 1.15 - Math.sin(Math.PI * t) * 0.55;
-      p.addScaledVector(sm.right, sideOff);
-      pts.push(p);
+    // 三股链（泸定桥十三链形制）：主链粗、上下副链细，同步垂弯
+    for (const [strandOff, strandR] of [[0, 0.055], [0.17, 0.038], [-0.17, 0.038]] as const) {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20;
+        const p = a.clone().lerp(b, t);
+        p.y += 1.15 + strandOff - Math.sin(Math.PI * t) * 0.55;
+        p.addScaledVector(sm.right, sideOff);
+        pts.push(p);
+      }
+      const tube = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, strandR, 6),
+        chainMat,
+      );
+      scene.add(tube);
     }
-    const tube = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.055, 6),
-      chainMat,
-    );
-    scene.add(tube);
   }
 }
 
@@ -2400,24 +2441,72 @@ buildTunnel(GAOERSI_S - 95, GAOERSI_S + 95, '高尔寺山隧道', 'G318 · 海�
       const h = 2.8 + vr() * 2.6;
       const bw = 5 + vr() * 3;
       const bd = 4 + vr() * 2;
+      // 多材质盒：朝路 ±x 侧素墙（藏房白/土墙），±z 正面立面纹理按面宽重复，顶面深土色
+      const facTex = facs[i % facs.length].clone();
+      facTex.needsUpdate = true;
+      facTex.repeat.set(Math.max(1, Math.round(bw / 3)), 1);
+      const facMat = new THREE.MeshStandardMaterial({ map: facTex, roughness: 1 });
+      const sideMatV = new THREE.MeshStandardMaterial({ color: [0xe9e2d2, 0xbfae96, 0xa9a49a][i % 3], roughness: 1 });
+      const topMatV = new THREE.MeshStandardMaterial({ color: 0x6b5d4c, roughness: 1 });
       const house = new THREE.Mesh(
         new THREE.BoxGeometry(bw, h, bd),
-        new THREE.MeshStandardMaterial({ map: facs[i % facs.length], roughness: 1 }),
+        [sideMatV, sideMatV, topMatV, topMatV, facMat, facMat],
       );
       house.position.set(sm.p.x + sm.right.x * off, heightAt(sm.u, off) + h / 2 - 0.55, sm.p.z + sm.right.z * off);
       house.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + (vr() - 0.5) * 0.35;
+      const vtex = tileTex.clone();
+      vtex.needsUpdate = true;
+      vtex.repeat.set(Math.max(1, Math.round(bw / 1.6)), Math.max(1, Math.round(bd / 1.6)));
       const roofSlab = new THREE.Mesh(
         new THREE.BoxGeometry(bw + 0.45, 0.2, bd + 0.45),
-        new THREE.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 1 }),
+        new THREE.MeshStandardMaterial({ map: vtex, color: 0xa89880, roughness: 1 }),
       );
       roofSlab.position.set(house.position.x, house.position.y + h / 2 + 0.1, house.position.z);
       roofSlab.rotation.y = house.rotation.y;
       scene.add(house, roofSlab);
+      // 女儿墙（藏房平顶四周矮墙）
+      {
+        const ryV = house.rotation.y;
+        const lxVx = Math.cos(ryV), lxVz = -Math.sin(ryV);
+        const lzVx = Math.sin(ryV), lzVz = Math.cos(ryV);
+        const parMat = new THREE.MeshStandardMaterial({ color: [0xd8cdb8, 0xbfae96, 0xa9a49a][i % 3], roughness: 1 });
+        const parY = house.position.y + h / 2 + 0.26;
+        for (const sz of [-1, 1]) {
+          const par = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.45, 0.22, 0.14), parMat);
+          par.position.set(
+            house.position.x + lzVx * sz * (bd / 2 + 0.16),
+            parY,
+            house.position.z + lzVz * sz * (bd / 2 + 0.16),
+          );
+          par.rotation.y = ryV;
+          scene.add(par);
+        }
+        for (const sx2 of [-1, 1]) {
+          const par = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, bd + 0.45), parMat);
+          par.position.set(
+            house.position.x + lxVx * sx2 * (bw / 2 + 0.16),
+            parY,
+            house.position.z + lxVz * sx2 * (bw / 2 + 0.16),
+          );
+          par.rotation.y = ryV;
+          scene.add(par);
+        }
+      }
       if (vr() < 0.45) {
         const upper = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.62, 1.1, bd * 0.62), house.material);
         upper.position.set(house.position.x + (vr() - 0.5) * 0.8, house.position.y + h / 2 + 0.55, house.position.z);
         upper.rotation.y = house.rotation.y;
         scene.add(upper);
+        // 上房朝路小窗
+        const ryV2 = house.rotation.y;
+        const upWin = new THREE.Mesh(new THREE.PlaneGeometry(0.55, 0.5), new THREE.MeshStandardMaterial({ color: 0x1d242e, roughness: 0.3, metalness: 0.2 }));
+        upWin.position.set(
+          upper.position.x + Math.cos(ryV2) * side * (bw * 0.31 + 0.03),
+          upper.position.y,
+          upper.position.z - Math.sin(ryV2) * side * (bw * 0.31 + 0.03),
+        );
+        upWin.rotation.y = ryV2 + side * Math.PI / 2;
+        scene.add(upWin);
       }
     }
   }

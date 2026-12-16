@@ -410,14 +410,14 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
 // 中线虚线
 {
   const dashGeo = new THREE.PlaneGeometry(0.18, 3);
-  const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e4c8 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0xd8d2b8, roughness: 0.8 });
   const count = 140;
   const dashes = new THREE.InstancedMesh(dashGeo, dashMat, count);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < count; i++) {
     const d = (i / count) * ROUTE_LEN;
     const s = sampleAtDist(d);
-    dummy.position.set(s.p.x, s.p.y + 0.12, s.p.z);
+    dummy.position.set(s.p.x, s.p.y + 0.08, s.p.z);
     dummy.lookAt(s.p.x + s.tangent.x, s.p.y + 0.12, s.p.z + s.tangent.z);
     dummy.rotateX(-Math.PI / 2);
     dummy.updateMatrix();
@@ -954,6 +954,19 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     awning.position.set(mesh.position.x + s.right.x * side * (bw / 2 + 0.5), mesh.position.y - h / 2 + 2.45, mesh.position.z + s.right.z * side * (bw / 2 + 0.5));
     awning.rotation.y = mesh.rotation.y;
     scene.add(awning);
+    const shopSigns = ['小吃', '商店', '茶馆', '旅店', '修理'];
+    const signAlong = (rand() - 0.5) * bd * 0.4;
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.9, 0.5),
+      new THREE.MeshStandardMaterial({ map: makeSignTexture(shopSigns[i % shopSigns.length], '', '#7a3b2e', '#f2e3c8'), side: THREE.DoubleSide, roughness: 0.8 }),
+    );
+    sign.position.set(
+      mesh.position.x + s.right.x * side * (bw / 2 + 0.22) + s.tangent.x * signAlong,
+      mesh.position.y - h / 2 + 2.3,
+      mesh.position.z + s.right.z * side * (bw / 2 + 0.22) + s.tangent.z * signAlong,
+    );
+    sign.rotation.y = mesh.rotation.y + Math.PI / 2;
+    scene.add(sign);
     if (rand() < 0.55) {
       const ac = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.52, 0.72), new THREE.MeshStandardMaterial({ color: 0xb9bcba, roughness: 0.55, metalness: 0.35 }));
       const along = (rand() - 0.5) * bd * 0.5;
@@ -1189,6 +1202,12 @@ function buildBike(): BikeBuild {
   torso.scale.set(1, 1, 0.78);
   torso.position.set(0, 1.18, -0.05);
   torso.rotation.x = 0.32;
+  for (const sx of [-1, 1]) {
+    const sidePanel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 0.24), jacketLight);
+    sidePanel.position.set(sx * 0.2, 1.18, -0.05);
+    sidePanel.rotation.x = 0.32;
+    rider.add(sidePanel);
+  }
   const hips = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), pantsMat);
   hips.scale.set(1.05, 0.75, 1.1);
   hips.position.set(0, 0.92, -0.18);

@@ -1,8 +1,9 @@
 # 关键帧生成提示词（待重跑）
 
-状态：2026-12-16 两次生成均失败——默认模型与用户指定的 `opencode/grok-imagine-image-2.0`
-都报同一错误：OpenCode API 余额为空（列表标价 0 的模型同样被拦截）。
-当前订阅 `opencode-go` 下无图片模型。需充值 API 余额后重跑，提示词与路径不变。
+状态：已完成。2026-12-16 前两次失败均为 `opencode/...` 走 OpenCode API 余额为空所致；
+接通用户自己的 xAI 账户（`auth list` 有 xAI/stored）后，改用 `xai/grok-imagine-image-2.0`
+生成六张全部成功，实际文件为 `.jpg`（`01-dawn-departure-chengdu.jpg` 等），非下文写的 `.png`。
+验收见 `TODO.md`；待用户确认画风偏差（偏写实而非雕塑化）。
 
 统一风格（每张prompt前缀）：
 

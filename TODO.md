@@ -1,23 +1,20 @@
 # 待办事项
 
-## 🔴 待用户亲自完成：xAI 模型连接（阻塞关键帧出图）
+## 🟢 xAI 模型连接（已完成，关键帧生成中）
 
-状态（2026-12-16 复查）：`opencode auth list` 仍只有 OpenCode Go / OpenCode，无 xAI。
+状态（2026-12-16 复查）：`opencode auth list` 已出现 `xAI`（stored）；图片模型列表出现
+`xai/grok-imagine-image-2.0`（SpaceXSI，active），另有旧版 `xai/grok-imagine-image`；
+对话模型有 `xai/grok-4.7`。注意：不要再用 `opencode/grok-imagine-image-2.0`（走 OpenCode API 余额）。
 
-用户回电脑前自己完成（agent 不能代办：需交互式终端输入 + 密钥不能经手）：
+- [x] 复查 `opencode auth list` 与图片模型列表（`xai` provider 已出现）；
+- [x] 按 `art/KEYFRAME_PROMPTS.md` 用 `xai/grok-imagine-image-2.0` 生成 6 张关键帧到
+      `art/keyframes/`（实际存为 `.jpg`，非提示词里写的 `.png`）；
+- [x] 对照 `art/ART_DIRECTION.md` 初版验收：同一主角（黑夹克、乱发、胡茬）与石墨绿 ADV
+      （硬边箱、油箱包）六张一致，青灰+琥珀为主色，构图均有前/中/远层次，06 可作视觉锚点。
+      待用户确认两点偏差：① 画风偏写实照片而非「雕塑化」；② 03 背景为现代悬索桥非泸定铁索桥；
+      ③ 05 骑行未戴头盔、04 右下角有室内摩托入镜。
 
-1. 在已打开的浏览器标签（或 https://grok.com/dashboard/api-keys ）复制/新建 API Key 完整值；
-2. 在 OpenCode 输入 `/connect` → 选 xAI → 粘贴 Key（不要发到聊天里）；
-3. 确认 console.x.ai 账户有 credits；
-4. 完成后告诉 agent「接好了」。
-
-agent 收到通知后执行：
-
-- [ ] 复查 `opencode auth list` 与图片模型列表（`xai` provider 是否出现）；
-- [ ] 按 `art/KEYFRAME_PROMPTS.md` 用用户指定模型生成 6 张关键帧到 `art/keyframes/`；
-- [ ] 对照 `art/ART_DIRECTION.md` 验收（同一主角/同一辆车、青灰+琥珀配色、无恐怖谷）。
-
-详细步骤见 `回到电脑前完成连接.md`。
+连接操作说明见 `回到电脑前完成连接.md`（已完成，仅存档）。
 
 ## ⏳ 后续（不阻塞）
 

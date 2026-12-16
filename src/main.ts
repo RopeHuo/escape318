@@ -435,11 +435,12 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const tier = i / 13;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.SphereGeometry(0.55 - tier * 0.2, 6, 4);
+    const eg = new THREE.ConeGeometry(0.5 - tier * 0.15, 1.3, 6);
+    const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.26, Math.sin(ang) * rad * 0.55),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.95, ang, -Math.cos(ang) * 0.95)),
-      new THREE.Vector3(1.45, 0.55, 1.1),
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
+      new THREE.Vector3(1.3, 1, 1.3),
     );
     eg.applyMatrix4(m4);
     pineParts.push(eg);
@@ -501,7 +502,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   const treeColor = new THREE.Color();
   for (let i = 0; i < 170; i++) {
-    treeColor.setHSL(0.3 + rand() * 0.04, 0.48, 0.09 + rand() * 0.06);
+    treeColor.setHSL(0.3 + rand() * 0.04, 0.52, 0.08 + rand() * 0.05);
     for (const layer of coneLayers) layer.setColorAt(i, treeColor);
   }
   for (const layer of coneLayers) {
@@ -844,6 +845,11 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
       ctx.fillRect(x, y + h / 2 - 1, w, 2);
       ctx.fillStyle = 'rgba(220,222,220,0.5)';
       ctx.fillRect(x - 2, y + h + 2, w + 4, 3);
+      if (r() < 0.45) {
+        ctx.fillStyle = 'rgba(74,64,50,0.85)';
+        ctx.fillRect(x - 6, y - 1, 4, h + 2);
+        ctx.fillRect(x + w + 2, y - 1, 4, h + 2);
+      }
     }
   }
   const tex = new THREE.CanvasTexture(c);
@@ -1232,7 +1238,9 @@ function buildBike(): BikeBuild {
     boot.position.set(sx * 0.26, 0.44, 0.1);
     const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), jacketMat);
     elbowPad.position.set(sx * 0.33, 1.22, 0.3);
-    rider.add(shoulder, upperArm, forearm, elbowPad, glove, thigh, shin, boot);
+    const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), jacketMat);
+    kneePad.position.set(sx * 0.27, 0.72, 0.24);
+    rider.add(shoulder, upperArm, forearm, elbowPad, glove, thigh, shin, kneePad, boot);
   }
   g.add(rider);
   return { group: g, rider, wheels };

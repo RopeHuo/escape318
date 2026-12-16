@@ -312,7 +312,34 @@ const rand = mulberry32(20261216);
   const offsS = [-900, -430, -255, 255, 430, 900];
   const posS: number[] = [];
   const colS: number[] = [];
+  const uvS: number[] = [];
   const idxS: number[] = [];
+  // 裙边噪声纹理（与主地形同思路：中性灰大斑+细斑，乘顶点色）
+  const sc = document.createElement('canvas');
+  sc.width = sc.height = 256;
+  const sctx = sc.getContext('2d')!;
+  sctx.fillStyle = '#c9c9c9';
+  sctx.fillRect(0, 0, 256, 256);
+  const sr = mulberry32(515);
+  for (let i = 0; i < 220; i++) {
+    const bx = sr() * 256, by = sr() * 256, brad = 16 + sr() * 52;
+    const bv = 115 + Math.floor(sr() * 85);
+    const bg = sctx.createRadialGradient(bx, by, 0, bx, by, brad);
+    bg.addColorStop(0, `rgba(${bv},${bv},${bv - 6},${0.14 + sr() * 0.2})`);
+    bg.addColorStop(1, `rgba(${bv},${bv},${bv - 6},0)`);
+    sctx.fillStyle = bg;
+    sctx.beginPath();
+    sctx.arc(bx, by, brad, 0, Math.PI * 2);
+    sctx.fill();
+  }
+  for (let i = 0; i < 3000; i++) {
+    const v = 120 + Math.floor(sr() * 120);
+    sctx.fillStyle = `rgba(${v},${v},${v - 5},${0.3 + sr() * 0.45})`;
+    sctx.fillRect(sr() * 256, sr() * 256, 2 + sr() * 3, 2 + sr() * 3);
+  }
+  const skirtTex = new THREE.CanvasTexture(sc);
+  skirtTex.wrapS = skirtTex.wrapT = THREE.RepeatWrapping;
+  skirtTex.colorSpace = THREE.SRGBColorSpace;
   const skirtGrass = new THREE.Color(0x5d7050);
   const skirtRock = new THREE.Color(0x76706a);
   const skirtSnow = new THREE.Color(0xdfe5e8);
@@ -329,7 +356,10 @@ const rand = mulberry32(20261216);
         const t = (ao - 255) / 645;
         y = sm.p.y - 4 - t * t * 46;
       }
-      posS.push(sm.p.x + sm.right.x * off, y, sm.p.z + sm.right.z * off);
+      const sxv = sm.p.x + sm.right.x * off;
+      const szv = sm.p.z + sm.right.z * off;
+      posS.push(sxv, y, szv);
+      uvS.push(sxv / 14, szv / 14);
       tmpS.lerpColors(skirtGrass, skirtRock, THREE.MathUtils.smoothstep(y, 60, 130));
       if (u < 0.9) tmpS.lerp(skirtSnow, THREE.MathUtils.smoothstep(y, 130, 170) * 0.3);
       colS.push(tmpS.r, tmpS.g, tmpS.b);
@@ -345,9 +375,10 @@ const rand = mulberry32(20261216);
   const geoS = new THREE.BufferGeometry();
   geoS.setAttribute('position', new THREE.Float32BufferAttribute(posS, 3));
   geoS.setAttribute('color', new THREE.Float32BufferAttribute(colS, 3));
+  geoS.setAttribute('uv', new THREE.Float32BufferAttribute(uvS, 2));
   geoS.setIndex(idxS);
   geoS.computeVertexNormals();
-  const skirt = new THREE.Mesh(geoS, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  const skirt = new THREE.Mesh(geoS, new THREE.MeshStandardMaterial({ vertexColors: true, map: skirtTex, roughness: 1 }));
   skirt.name = 'terrain';
   scene.add(skirt);
 }
@@ -820,6 +851,21 @@ const jacketTex = canvasTex(256, 256, (ctx, r) => {
     ctx.lineTo(x, 256);
     ctx.stroke();
   }
+  // 横向绗缝线（与纵向接缝构成格子，与几何缝线条呼应）+ 磨痕斑
+  ctx.strokeStyle = 'rgba(12,12,14,0.55)';
+  ctx.lineWidth = 2;
+  for (const y of [64, 128, 192]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(256, y);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 26; i++) {
+    ctx.fillStyle = r() < 0.5 ? 'rgba(15,16,18,0.28)' : 'rgba(198,202,206,0.16)';
+    ctx.beginPath();
+    ctx.ellipse(r() * 256, r() * 256, 5 + r() * 16, 3 + r() * 8, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.strokeStyle = 'rgba(205,205,205,0.3)';
   ctx.lineWidth = 1.5;
   for (let i = 0; i < 22; i++) {
@@ -1162,6 +1208,30 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     arms.setMatrixAt(i, dummy.matrix);
   }
   scene.add(poles, arms);
+  // 同侧电杆间垂线（每跨两端各一根，沿路采样成点防弯道横切，中段下垂）
+  {
+    const wireMat = new THREE.LineBasicMaterial({ color: 0x2c2f33, transparent: true, opacity: 0.8 });
+    for (let i = 0; i < poleCount - 2; i++) {
+      const d0 = (i + 0.5) * (ROUTE_LEN / poleCount);
+      const d1 = (i + 2.5) * (ROUTE_LEN / poleCount);
+      const offSide = (i % 2 === 0 ? -1 : 1) * 6.4;
+      for (const endOff of [-0.8, 0.8]) {
+        const pts: THREE.Vector3[] = [];
+        for (let k = 0; k <= 14; k++) {
+          const t = k / 14;
+          const smp = sampleAtDist(d0 + t * (d1 - d0));
+          const oo = offSide + endOff;
+          pts.push(new THREE.Vector3(
+            smp.p.x + smp.right.x * oo,
+            smp.p.y + 6.7 - Math.sin(t * Math.PI) * 1.35,
+            smp.p.z + smp.right.z * oo,
+          ));
+        }
+        const wgeo = new THREE.BufferGeometry().setFromPoints(pts);
+        scene.add(new THREE.Line(wgeo, wireMat));
+      }
+    }
+  }
   scene.add(makeRibbon(-4.05, 0.1, 0.62, 0x9aa4ab));
   scene.add(makeRibbon(4.05, 0.1, 0.62, 0x9aa4ab));
   const postGeo = new THREE.BoxGeometry(0.12, 0.75, 0.12);
@@ -1607,6 +1677,21 @@ function makeFigure(bodyColor: number, withPack = false): THREE.Group {
     g.add(cap, brim);
   }
   g.add(torso, coatSkirt, shoulders, neck, head, hair);
+  // 围巾 + coat 口袋 + 鼻（步行近景细节）
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.038, 8, 14), new THREE.MeshStandardMaterial({ color: 0x6e3a2c, roughness: 1 }));
+  scarf.rotation.x = Math.PI / 2;
+  scarf.position.y = 1.5;
+  const scarfTail = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.03), scarf.material as THREE.MeshStandardMaterial);
+  scarfTail.position.set(0.07, 1.36, 0.16);
+  scarfTail.rotation.x = 0.15;
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.05, 0.035), skin);
+  nose.position.set(0, 1.655, 0.132);
+  g.add(scarf, scarfTail, nose);
+  for (const sx of [-1, 1]) {
+    const pocket = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.03), pants);
+    pocket.position.set(sx * 0.1, 0.84, 0.185);
+    g.add(pocket);
+  }
   if (withPack) {
     const packMat = new THREE.MeshStandardMaterial({ color: 0x5c4a33, roughness: 1 });
     const pack = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.52, 0.2), packMat);

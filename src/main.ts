@@ -825,7 +825,7 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
   ctx.fillRect(0, 230, 128, 26);
   for (let row = 0; row < 5; row++) {
     for (let colI = 0; colI < 3; colI++) {
-      const x = 18 + colI * 38;
+      const x = 18 + colI * 38 + (r() - 0.5) * 5;
       const y = 18 + row * 44;
       const w = 15 + Math.floor(r() * 7);
       const h = 20 + Math.floor(r() * 8);
@@ -844,6 +844,12 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
       if (!lit && r() < 0.25) {
         ctx.fillStyle = 'rgba(96,88,76,0.92)';
         ctx.fillRect(x, y, w, h);
+      }
+      if (r() < 0.2) {
+        ctx.fillStyle = 'rgba(120,124,128,0.85)';
+        ctx.fillRect(x, y + h * 0.55, w, h * 0.45);
+        ctx.fillStyle = 'rgba(60,64,68,0.8)';
+        for (let sy = y + h * 0.55; sy < y + h; sy += 4) ctx.fillRect(x, sy, w, 1.5);
       }
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x + w / 2 - 1, y, 2, h);
@@ -1118,7 +1124,10 @@ function buildBike(): BikeBuild {
     grip.position.set(sx * 0.3, 1.04, 0.6);
     const indicatorF = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8c3a }));
     indicatorF.position.set(sx * 0.38, 1.02, 0.68);
-    g.add(grip, indicatorF);
+    const handGuard = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.04), darkMat);
+    handGuard.position.set(sx * 0.34, 1.06, 0.68);
+    handGuard.rotation.x = -0.3;
+    g.add(grip, indicatorF, handGuard);
   }
   for (const sx of [-1, 1]) {
     const pannier = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.34, 0.5), boxMat);
@@ -1197,6 +1206,9 @@ function buildBike(): BikeBuild {
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.195, 16, 12), new THREE.MeshStandardMaterial({ color: 0x394047, roughness: 0.25, metalness: 0.15 }));
   helmet.position.set(0, 1.6, 0.03);
   helmet.scale.set(1, 0.92, 1.32);
+  const helmetRim = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.19, 0.06, 14), helmet.material as THREE.MeshStandardMaterial);
+  helmetRim.scale.set(1, 1, 1.28);
+  helmetRim.position.set(0, 1.52, 0.03);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0x10151a, roughness: 0.15, metalness: 0.3 }));
   visor.position.set(0, 1.57, 0.21);
   visor.rotation.x = -0.15;
@@ -1245,7 +1257,7 @@ function buildBike(): BikeBuild {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
   belt.position.set(0, 0.99, -0.27);
   belt.rotation.x = 0.32;
-  rider.add(torso, hips, jacketHem, neckRoll, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt, neckCurtain);
+  rider.add(torso, hips, jacketHem, neckRoll, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRim, helmetRearLight, strapL, strapR, belt, neckCurtain);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1.45, 0.85, 1);
@@ -1302,9 +1314,9 @@ function makeFigure(bodyColor: number, withPack = false): THREE.Group {
     hand.position.set(sx * 0.34, 0.74, 0);
     g.add(leg, boot, arm, hand);
   }
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.19, 0.45, 4, 12), jacket);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.45, 4, 12), jacket);
   torso.position.y = 1.08;
-  const coatSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.27, 0.38, 12), jacket);
+  const coatSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.22, 0.38, 12), jacket);
   coatSkirt.position.y = 0.78;
   const shoulders = new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 10), jacket);
   shoulders.scale.set(1.2, 0.62, 0.85);
@@ -1368,6 +1380,14 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   const doorStep = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 0.55), new THREE.MeshStandardMaterial({ color: 0x8a857a, roughness: 1 }));
   doorStep.position.set(-w * 0.22, 0.08, d / 2 + 0.3);
   g.add(doorStep);
+  const lantern = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 0.2, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0x3a2c1c, emissive: 0xff9a44, emissiveIntensity: 0.7, roughness: 0.6 }),
+  );
+  lantern.position.set(-w * 0.22 + 0.78, 1.9, d / 2 + 0.12);
+  const lanternCap = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.04, 0.14), woodMat);
+  lanternCap.position.set(-w * 0.22 + 0.78, 2.02, d / 2 + 0.12);
+  g.add(lantern, lanternCap);
   for (const sx of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, 0.1), woodMat);
     post.position.set(sx * (w / 2 - 0.18), h / 2, d / 2 + 0.04);

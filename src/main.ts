@@ -1497,6 +1497,17 @@ function buildBike(): BikeBuild {
   plate.position.set(0, 0.6, -1.03);
   plate.rotation.x = 0.2;
   g.add(radiator, skid, swingarm, chainRun, rearFender, plate);
+  // 防摔杠（ADV 标志：发动机两侧横杆+前后竖杆，黑色钢管）
+  for (const sx of [-1, 1]) {
+    const crashMain = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.52, 8), darkMat);
+    crashMain.rotation.x = Math.PI / 2;
+    crashMain.position.set(sx * 0.27, 0.48, 0.12);
+    const crashFront = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 8), darkMat);
+    crashFront.position.set(sx * 0.27, 0.42, 0.36);
+    const crashRear = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.3, 8), darkMat);
+    crashRear.position.set(sx * 0.27, 0.42, -0.12);
+    g.add(crashMain, crashFront, crashRear);
+  }
   for (const sx of [-1, 1]) {
     const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8), metalMat);
     shock.position.set(sx * 0.17, 0.52, -0.52);
@@ -1755,7 +1766,12 @@ function buildBike(): BikeBuild {
     elbowPad.position.set(sx * 0.33, 1.22, 0.3);
     const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), jacketMat);
     kneePad.position.set(sx * 0.27, 0.72, 0.24);
-    rider.add(shoulder, shoulderShell, upperArm, forearm, elbowPad, glove, thigh, shin, kneePad, boot);
+    // 袖外侧反光条（追逐侧后视可见）
+    const sleeveStripe = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.3, 0.018), new THREE.MeshStandardMaterial({ color: 0xcfd6d8, roughness: 0.4 }));
+    sleeveStripe.position.set(sx * 0.345, 1.28, 0.14);
+    sleeveStripe.rotation.x = 0.55;
+    sleeveStripe.rotation.z = sx * -0.18;
+    rider.add(shoulder, shoulderShell, upperArm, forearm, elbowPad, glove, thigh, shin, kneePad, boot, sleeveStripe);
   }
   g.add(rider);
   return { group: g, rider, wheels, tailMat };
@@ -3292,6 +3308,12 @@ function updateWalk(dt: number) {
   }
   walkPos.y = groundYAt(walkPos, zone);
   playerFigure.position.copy(walkPos);
+  // 步行/对话相机贴地钳制（坡地停靠点防相机埋进坡体）
+  const clampWalkCam = () => {
+    const latC = (camPos.x - zone.samplePos.x) * zone.right.x + (camPos.z - zone.samplePos.z) * zone.right.z;
+    const gyC = heightAt(zone.u, latC);
+    if (camPos.y < gyC + 0.5) camPos.y = gyC + 0.5;
+  };
 
   if (mode === 'dialogue') {
     const mid = walkPos.clone().lerp(zone.npcPos, 0.5);
@@ -3301,14 +3323,19 @@ function updateWalk(dt: number) {
     const desired = mid.clone().addScaledVector(away, 5.2);
     desired.y = mid.y + 2.3;
     camPos.lerp(desired, 1 - Math.exp(-dt * 3.5));
+    clampWalkCam();
     camera.position.copy(camPos);
     camera.lookAt(mid.x, mid.y + 1.4, mid.z);
     promptEl.hidden = true;
     return;
   }
 
-  const desired = walkPos.clone().add(new THREE.Vector3(5, 3.2, 6.5));
+  // zone 相对偏移（路侧后方）：固定世界偏移会在某些停靠点把相机塞进建筑
+  const zoneTan = sampleAtDist(zone.s).tangent;
+  const desired = walkPos.clone().addScaledVector(zone.right, -3.4).addScaledVector(zoneTan, -6.8);
+  desired.y = walkPos.y + 3.0;
   camPos.lerp(desired, 1 - Math.exp(-dt * 4));
+  clampWalkCam();
   camera.position.copy(camPos);
   camera.lookAt(walkPos.x, walkPos.y + 1.3, walkPos.z);
 

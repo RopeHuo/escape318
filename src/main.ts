@@ -2232,6 +2232,34 @@ function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string)
   geo.setIndex(indices);
   geo.computeVertexNormals();
   scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tunnelTex, color: 0x9aa0a4, roughness: 0.95, side: THREE.DoubleSide })));
+  // 洞内两侧混凝土边沟（盖住洞内路肩外的草皮带，与洞壁同纹理但压暗）
+  {
+    const walkMat = new THREE.MeshStandardMaterial({ map: tunnelTex, color: 0x6d7276, roughness: 1, side: THREE.DoubleSide });
+    for (const sx of [-1, 1]) {
+      const wpos: number[] = [];
+      const wuv: number[] = [];
+      const widx: number[] = [];
+      let rowI = 0;
+      for (let d = s0; d <= s1 + 1; d += step) {
+        const smW = sampleAtDist(Math.min(d, ROUTE_LEN - 1));
+        for (const oo of [3.55, 5.5]) {
+          wpos.push(smW.p.x + smW.right.x * sx * oo, smW.p.y + 0.1, smW.p.z + smW.right.z * sx * oo);
+          wuv.push(oo === 3.55 ? 0 : 1, d / 7);
+        }
+        if (rowI > 0) {
+          const a = (rowI - 1) * 2, b = a + 1, c = a + 2, e = a + 3;
+          widx.push(a, c, b, b, c, e);
+        }
+        rowI++;
+      }
+      const wgeo = new THREE.BufferGeometry();
+      wgeo.setAttribute('position', new THREE.Float32BufferAttribute(wpos, 3));
+      wgeo.setAttribute('uv', new THREE.Float32BufferAttribute(wuv, 2));
+      wgeo.setIndex(widx);
+      wgeo.computeVertexNormals();
+      scene.add(new THREE.Mesh(wgeo, walkMat));
+    }
+  }
   // 拱顶线缆管（沿拱面内收的管线；检修道直段在弯道会弦切成翼片，已删）
   {
     const cableMat = new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.7 });
@@ -2441,7 +2469,7 @@ interface Yak { group: THREE.Group; s: number; phase: number; lastHit: number }
 const yaks: Yak[] = [];
 for (let i = 0; i < 3; i++) {
   const g = new THREE.Group();
-  const hideMat = new THREE.MeshStandardMaterial({ color: 0x2e2622, roughness: 1 });
+  const hideMat = new THREE.MeshStandardMaterial({ color: [0x2e2622, 0x4a3a2c, 0x3a3230][i], roughness: 1 });
   const body = new THREE.Mesh(new THREE.SphereGeometry(0.62, 14, 12), hideMat);
   body.scale.set(0.85, 0.82, 1.45);
   body.position.y = 1.0;
@@ -2452,22 +2480,56 @@ for (let i = 0; i < 3; i++) {
   head.scale.set(0.85, 0.8, 1.05);
   head.position.set(0, 0.78, 1.0);
   g.add(body, hump, head);
+  // 裙毛（下摆长毛轮廓）+ 鼻吻 + 耳 + 项圈铃铛（近景可辨）
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.58, 0.8, 0.6, 14, 1, true),
+    new THREE.MeshStandardMaterial({ color: 0x241e1a, roughness: 1, side: THREE.DoubleSide }),
+  );
+  skirt.scale.set(0.88, 1, 1.42);
+  skirt.position.y = 0.72;
+  g.add(skirt);
+  const snout = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.24, 0.22), new THREE.MeshStandardMaterial({ color: 0x6b5a4c, roughness: 0.9 }));
+  snout.position.set(0, 0.66, 1.22);
+  const muzzleBand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.03), new THREE.MeshStandardMaterial({ color: 0x1c1713, roughness: 1 }));
+  muzzleBand.position.set(0, 0.7, 1.34);
+  g.add(snout, muzzleBand);
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0x9a7b3f, roughness: 0.4, metalness: 0.65 });
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.028, 8, 18), brassMat);
+  collar.position.set(0, 0.94, 0.8);
+  collar.rotation.x = 1.05;
+  const bell = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), brassMat);
+  bell.position.set(0, 0.68, 0.95);
+  g.add(collar, bell);
   const hornMat = new THREE.MeshStandardMaterial({ color: 0xcfc4ae, roughness: 0.6 });
   for (const sx of [-1, 1]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.36, 8), hornMat);
-    horn.position.set(sx * 0.34, 1.0, 0.98);
-    horn.rotation.z = sx * -1.15;
-    g.add(horn);
+    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6), hideMat);
+    ear.position.set(sx * 0.3, 0.98, 0.92);
+    ear.rotation.z = sx * 1.2;
+    g.add(ear);
+    // 双段角：先外张再上挑（牦牛角形）
+    const horn1 = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.3, 8), hornMat);
+    horn1.position.set(sx * 0.36, 1.02, 0.98);
+    horn1.rotation.z = sx * -1.05;
+    const horn2 = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.24, 8), hornMat);
+    horn2.position.set(sx * 0.5, 1.14, 0.98);
+    horn2.rotation.z = sx * 0.45;
+    g.add(horn1, horn2);
   }
   for (const [lx, lz] of [[-0.3, 0.55], [0.3, 0.55], [-0.3, -0.55], [0.3, -0.55]] as const) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.62, 8), hideMat);
     leg.position.set(lx, 0.31, lz);
-    g.add(leg);
+    const hoof = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.08, 0.16), new THREE.MeshStandardMaterial({ color: 0x171310, roughness: 1 }));
+    hoof.position.set(lx, 0.04, lz + 0.02);
+    g.add(leg, hoof);
   }
-  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.55, 6), hideMat);
+  const tail = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.55, 6), hideMat);
   tail.position.set(0, 1.05, -0.92);
   tail.rotation.x = 0.35;
-  g.add(tail);
+  const tailTuft = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.24, 8), hideMat);
+  tailTuft.position.set(0, 0.78, -1.02);
+  tailTuft.rotation.x = Math.PI - 0.35;
+  g.add(tail, tailTuft);
+  g.scale.setScalar([0.94, 1.07, 1.0][i]);
   scene.add(g);
   yaks.push({ group: g, s: SUMMIT_S - 340 + i * 110, phase: i * 2.1, lastHit: -99 });
 }

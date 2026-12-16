@@ -51,5 +51,6 @@ pnpm build         # 类型检查 + 生产构建
 
 - 关键帧已生成并接入（提示词存档 `art/KEYFRAME_PROMPTS.md`，图片在 `public/art/keyframes/`）；
   xAI 已直连，模型为 `xai/grok-imagine-image-2.0`，详见 `回到电脑前完成连接.md` 与 `TODO.md`。
-- 地形/建筑目前为灰盒（色块与组合模型），全章结构稳定后按美术规范替换为正式资产。
+- 模型为程序化低多边形资产（摩托/骑手/人物/树木/房屋/牦牛已按关键帧升级细节，
+  见 `src/main.ts` 的 buildBike/makeFigure 与立面纹理），照片级资产待后续外部模型管线。
 - 照片模式（P 键生成明信片）尚未实现，列在 `TODO.md`。

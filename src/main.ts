@@ -436,7 +436,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
     const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.35 + pineRand() * 0.6, 6);
-    const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
+    const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.72, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.14, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
@@ -1248,6 +1248,10 @@ function buildBike(): BikeBuild {
   const helmetRim = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.19, 0.06, 14), helmet.material as THREE.MeshStandardMaterial);
   helmetRim.scale.set(1, 1, 1.28);
   helmetRim.position.set(0, 1.52, 0.03);
+  const helmetTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0xc9cdc6 }));
+  helmetTrim.position.set(0, 1.54, -0.23);
+  helmetTrim.rotation.x = 0.35;
+  rider.add(helmetTrim);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0x10151a, roughness: 0.15, metalness: 0.3 }));
   visor.position.set(0, 1.57, 0.21);
   visor.rotation.x = -0.15;

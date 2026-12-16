@@ -436,7 +436,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
     const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.85 + pineRand() * 0.7, 7);
-    const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.72, Math.sin(ang) * 0.88).normalize();
+    const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.85, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.125 + (pineRand() - 0.5) * 0.12, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
@@ -705,7 +705,7 @@ const paintTex = canvasTex(256, 256, (ctx, r) => {
   ctx.fillRect(0, 170, 256, 86);
 }, 11);
 const jacketTex = canvasTex(256, 256, (ctx, r) => {
-  ctx.fillStyle = '#3a3e42';
+  ctx.fillStyle = '#454a50';
   ctx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1400; i++) {
     ctx.fillStyle = `rgba(255,255,255,${r() * 0.05})`;

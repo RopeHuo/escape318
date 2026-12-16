@@ -69,7 +69,7 @@
       <div id="dialogue-name"></div>
       <p id="dialogue-text"></p>
       <div id="dialogue-choices"></div>
-      <div id="dialogue-hint">按 E 或点击继续</div>
+      <div id="dialogue-hint">按 E 继续 · 数字键 1 / 2 选择</div>
     </section>
 
     <section id="endpanel" hidden>
@@ -83,7 +83,27 @@
       <div id="end-actions"></div>
     </section>
 
-    <div id="help">W / ↑ 油门 · S / ↓ 刹车 · A D 转向压弯 · E 互动 · 步行同样 WASD</div>
+    <div id="pause-screen" hidden>
+      <div class="pause-card">
+        <h2>已暂停</h2>
+        <button id="resume-btn">继续游戏</button>
+        <button id="restart-btn">重新开始</button>
+      </div>
+    </div>
+
+    <div id="touch-controls">
+      <div class="touch-cluster">
+        <button id="t-left" aria-label="左转">←</button>
+        <button id="t-right" aria-label="右转">→</button>
+      </div>
+      <div class="touch-cluster">
+        <button id="t-act" aria-label="互动">E</button>
+        <button id="t-brake" aria-label="刹车">刹</button>
+        <button id="t-throttle" aria-label="油门">油</button>
+      </div>
+    </div>
+
+    <div id="help">W / ↑ 油门 · S / ↓ 刹车 · A D 转向压弯 · E 互动 · Esc 暂停 · 步行同样 WASD</div>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -40,10 +40,20 @@ const endImgEl = $<HTMLImageElement>('end-img');
 const endKickerEl = $<HTMLElement>('end-kicker');
 const endTitleEl = $<HTMLElement>('end-title');
 const galleryEl = $<HTMLElement>('gallery');
+const pauseScreenEl = $<HTMLElement>('pause-screen');
+const resumeBtnEl = $<HTMLButtonElement>('resume-btn');
+const restartBtnEl = $<HTMLButtonElement>('restart-btn');
 const IMG = (name: string) => `${import.meta.env.BASE_URL}art/keyframes/${name}`;
 
 // ---------- 渲染器 / 场景 ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = ((): THREE.WebGLRenderer => {
+  try {
+    return new THREE.WebGLRenderer({ antialias: true });
+  } catch (err) {
+    appEl.textContent = '当前浏览器不支持 WebGL，无法运行本游戏。请使用最新版桌面 Chrome / Edge 或 Safari。';
+    throw err;
+  }
+})();
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
@@ -346,15 +356,25 @@ scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
   const cones = new THREE.InstancedMesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), 170);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 170);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < 170; i++) {
+  let placedTrees = 0;
+  for (let guard = 0; guard < 3000 && placedTrees < 170; guard++) {
     const u = rand();
+    const s = sampleAtDist(u * ROUTE_LEN);
+    if (s.p.y > 92) continue; // 雪线之上只有碎石与草甸，不种树
     const side = rand() < 0.5 ? -1 : 1;
     const off = side * (9 + rand() * 45);
-    const s = sampleAtDist(u * ROUTE_LEN);
     dummy.position.set(s.p.x + s.right.x * off, heightAt(u, off), s.p.z + s.right.z * off);
     dummy.rotation.set(0, rand() * Math.PI * 2, 0);
     const sc = 0.8 + rand() * 0.9;
     dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    cones.setMatrixAt(placedTrees, dummy.matrix);
+    trunks.setMatrixAt(placedTrees, dummy.matrix);
+    placedTrees++;
+  }
+  for (let i = placedTrees; i < 170; i++) {
+    dummy.position.set(0, -50, 0);
+    dummy.scale.set(0, 0, 0);
     dummy.updateMatrix();
     cones.setMatrixAt(i, dummy.matrix);
     trunks.setMatrixAt(i, dummy.matrix);
@@ -761,7 +781,7 @@ const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
 const xinduqiaoZone = addZone('xinduqiao', '新都桥', XINDUQIAO_S, 0x7a6a4a, 8.5);
 const gaersiZone = addZone('gaersi', '高尔寺山隧道口', GAOERSI_S - 90, 0x5c6066, 8.5);
 const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8.5);
-void xinduqiaoZone; void gaersiZone; void litangZone;
+// 第二章停靠点统一存放在 zones 数组中调度
 
 // 茶馆 / 旅馆建筑
 {
@@ -829,84 +849,8 @@ void xinduqiaoZone; void gaersiZone; void litangZone;
   scene.add(herBike.group);
 }
 
-// 二郎山隧道（G318 地面线真实地标：单洞双向，压缩呈现 180m）
-{
-  const tStart = 880, tEnd = 1060, step = 15;
-  const archSegs = 11;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  const rows: THREE.Vector3[][] = [];
-  for (let d = tStart; d <= tEnd + 1; d += step) {
-    const sm = sampleAtDist(d);
-    const row: THREE.Vector3[] = [];
-    for (let j = 0; j < archSegs; j++) {
-      const th = Math.PI - (j / (archSegs - 1)) * Math.PI;
-      const x = Math.cos(th) * 5.6;
-      const y = Math.sin(th) * 4.4 + 0.05;
-      row.push(new THREE.Vector3(
-        sm.p.x + sm.right.x * x,
-        sm.p.y + y,
-        sm.p.z + sm.right.z * x,
-      ));
-    }
-    rows.push(row);
-  }
-  rows.forEach((row) => row.forEach((v) => positions.push(v.x, v.y, v.z)));
-  for (let i = 0; i < rows.length - 1; i++) {
-    for (let j = 0; j < archSegs - 1; j++) {
-      const a = i * archSegs + j, b = a + 1, c = a + archSegs, e = c + 1;
-      indices.push(a, c, b, b, c, e);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-  const tunnel = new THREE.Mesh(
-    geo,
-    new THREE.MeshStandardMaterial({ color: 0x232629, roughness: 1, side: THREE.DoubleSide }),
-  );
-  scene.add(tunnel);
-  // 两端洞口墙（半圆 + 矩形洞口）
-  for (const [pd, forward] of [[tStart, false], [tEnd, true]] as const) {
-    const sm = sampleAtDist(pd);
-    const shape = new THREE.Shape();
-    shape.absarc(0, 0, 5.7, 0, Math.PI, false);
-    shape.lineTo(-5.7, 0);
-    const hole = new THREE.Path();
-    hole.moveTo(-4.5, 0);
-    hole.lineTo(-4.5, 4.3);
-    hole.lineTo(4.5, 4.3);
-    hole.lineTo(4.5, 0);
-    hole.lineTo(-4.5, 0);
-    shape.holes.push(hole);
-    const portal = new THREE.Mesh(
-      new THREE.ShapeGeometry(shape, 24),
-      new THREE.MeshStandardMaterial({ color: 0x7e8388, roughness: 1, side: THREE.DoubleSide }),
-    );
-    portal.position.set(sm.p.x, sm.p.y + 0.05, sm.p.z);
-    portal.scale.set(1, 0.79, 1);
-    if (forward) portal.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 0.05, sm.p.z + sm.tangent.z);
-    else portal.lookAt(sm.p.x - sm.tangent.x, sm.p.y + 0.05, sm.p.z - sm.tangent.z);
-    scene.add(portal);
-  }
-  // 隧道顶部灯带
-  const lightGeo = new THREE.PlaneGeometry(2.2, 0.55);
-  const lightMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
-  const lightCount = 9;
-  const lights = new THREE.InstancedMesh(lightGeo, lightMat, lightCount);
-  const dummy = new THREE.Object3D();
-  for (let i = 0; i < lightCount; i++) {
-    const d = tStart + 12 + i * ((tEnd - tStart - 24) / (lightCount - 1));
-    const sm = sampleAtDist(d);
-    dummy.position.set(sm.p.x, sm.p.y + 4.35, sm.p.z);
-    dummy.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 4.35, sm.p.z + sm.tangent.z);
-    dummy.rotateX(Math.PI / 2);
-    dummy.updateMatrix();
-    lights.setMatrixAt(i, dummy.matrix);
-  }
-  scene.add(lights);
-}
+// 二郎山隧道（G318 地面线：单洞双向 4176m，压缩呈现约 180m；与高尔寺山共用 buildTunnel）
+buildTunnel(880, 1060, '二郎山隧道', 'G318 · 海拔约 2182m');
 
 // 高尔寺山隧道（全长 5682m，洞口海拔约 4000m；原型压缩呈现约 190m）
 function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string) {
@@ -1187,6 +1131,7 @@ type Mode = 'ride' | 'walk' | 'dialogue' | 'ended';
 let mode: Mode = 'ride';
 let started = false;
 let chapter1Done = false;
+let paused = false;
 let sDist = 10;
 let speed = 0;
 let lateral = 0;
@@ -1206,12 +1151,44 @@ const keys = new Set<string>();
 window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
+  if (e.code === 'Escape') { togglePause(); return; }
   keys.add(e.code);
+  if (e.code === 'Digit1' || e.code === 'Digit2') {
+    const idx = e.code === 'Digit1' ? 0 : 1;
+    const btns = dialogueChoicesEl.querySelectorAll('button');
+    const b = btns[idx] as HTMLButtonElement | undefined;
+    if (b) b.click();
+  }
   if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') handleInteractKey();
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
 renderer.domElement.addEventListener('click', () => { if (mode === 'dialogue') advanceDialogue(); });
 const down = (...codes: string[]) => codes.some((c) => keys.has(c));
+
+function togglePause() {
+  if (!started || mode === 'ended') return;
+  paused = !paused;
+  pauseScreenEl.hidden = !paused;
+  if (paused) keys.clear();
+}
+resumeBtnEl.addEventListener('click', () => togglePause());
+restartBtnEl.addEventListener('click', () => window.location.reload());
+
+// 触屏按钮（pointer: coarse 时 CSS 才显示）：按住写键、松开删键，与键盘等价
+function bindHold(id: string, code: string) {
+  const el = $<HTMLButtonElement>(id);
+  const on = (e: Event) => { e.preventDefault(); keys.add(code); };
+  const off = (e: Event) => { e.preventDefault(); keys.delete(code); };
+  el.addEventListener('pointerdown', on);
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointerleave', off);
+  el.addEventListener('pointercancel', off);
+}
+bindHold('t-left', 'KeyA');
+bindHold('t-right', 'KeyD');
+bindHold('t-brake', 'KeyS');
+bindHold('t-throttle', 'KeyW');
+$('t-act').addEventListener('pointerdown', (e) => { e.preventDefault(); handleInteractKey(); });
 
 function flash(text: string) {
   flashEl.textContent = text;
@@ -1380,9 +1357,9 @@ function handleInteractKey() {
 }
 
 // ---------- 结尾 ----------
-function buildGallery() {
+function buildGallery(limit = 9) {
   galleryEl.innerHTML = '';
-  for (const item of GALLERY) {
+  for (const item of GALLERY.slice(0, limit)) {
     const fig = document.createElement('figure');
     const img = document.createElement('img');
     img.src = IMG(item.file);
@@ -1404,7 +1381,7 @@ function triggerSummit() {
   endKickerEl.textContent = '折多山垭口 · 海拔 4298 m';
   endTitleEl.textContent = '云海之上';
   endImgEl.src = IMG('06-pass-summit-sunset.jpg');
-  buildGallery();
+  buildGallery(6);
   endpanelEl.hidden = false;
   endTextEl.textContent =
     '日落把云海染成玫瑰色。手机在口袋里震了一下——草稿箱里躺着一句话：「对不起，我先走了。」' +
@@ -1491,10 +1468,7 @@ function triggerLitang() {
 // ---------- 更新 ----------
 const clock = new THREE.Clock();
 const camPos = new THREE.Vector3(0, 6, 14);
-const dawnSky = new THREE.Color(0x8fa6b8);
-const daySky = new THREE.Color(0xa9c6da);
-const sunsetSky = new THREE.Color(0xe59a63);
-const skyColor = new THREE.Color();
+// 天空色带见下方 SKY_STOPS（updateSky 按行程阶段混色）
 const smoothstep = (a: number, b: number, x: number) => {
   const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -1552,7 +1526,6 @@ function updateRide(dt: number) {
   if (yakCooldown <= 0) {
     for (const yak of yaks) {
       const yd = Math.abs(sDist - yak.s);
-      const ysm = sampleAtDist(yak.s);
       const yakLat = Math.sin(perfNow * 0.35 + yak.phase) * 2.4;
       if (yd < 3 && Math.abs(lateral - yakLat) < 1.4 && speed > 2) {
         speed *= 0.25;
@@ -1560,7 +1533,6 @@ function updateRide(dt: number) {
         stamina = Math.max(0, stamina - 5);
         yakCooldown = 3;
         flash('撞到牦牛群边缘！慢速通过，车况受损。');
-        void ysm;
         break;
       }
     }
@@ -1716,6 +1688,10 @@ const sunOffset = new THREE.Vector3(45, 80, 30);
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (paused) {
+    renderer.render(scene, camera);
+    return;
+  }
   perfNow += dt;
   skyMesh.position.copy(camera.position);
   const focus = mode === 'walk' || mode === 'dialogue' ? playerFigure.position : heroBike.group.position;
@@ -1793,7 +1769,9 @@ startBtnEl.addEventListener('click', () => {
   started = true;
   titleScreenEl.hidden = true;
   setObjective('按住 W 出发，沿 318 向西');
-  flash('按住 W 出发 · 认准路边琥珀灯，那就是停靠点');
+  flash(window.matchMedia('(pointer: coarse)').matches
+    ? '按住右下角「油」出发 · 琥珀灯就是停靠点'
+    : '按住 W 出发 · 认准路边琥珀灯，那就是停靠点');
 });
 setObjective('点击「出发」开始');
 animate();

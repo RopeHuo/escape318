@@ -2130,7 +2130,7 @@ const teahouseZone = addZone('teahouse', '雅安茶馆', 680, 0x6b6f66, 8.5);
 const bridgeZone = addZone('bridge', '泸定大渡河', 1320, 0x8a3b34, 5.4);
 const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
 const xinduqiaoZone = addZone('xinduqiao', '新都桥', XINDUQIAO_S, 0x7a6a4a, 8.5);
-const gaersiZone = addZone('gaersi', '高尔寺山隧道口', GAOERSI_S - 90, 0x5c6066, 8.5);
+const gaersiZone = addZone('gaersi', '高尔寺山隧道口', GAOERSI_S - 150, 0x5c6066, 8.5);
 const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8.5);
 // 第二章停靠点统一存放在 zones 数组中调度
 
@@ -2167,6 +2167,14 @@ const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8
   kettle.add(kBody, kLid, kSpout, kHandle);
   kettle.position.set(0.33, 0.78, 0.18);
   innZone.npcGroup.add(kettle);
+  // 理塘骑友：脚边睡垫卷 + 背包（草地躺营装备）
+  const bedroll = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.68, 10), new THREE.MeshStandardMaterial({ color: 0x5c6148, roughness: 1 }));
+  bedroll.rotation.z = Math.PI / 2;
+  bedroll.position.set(0.28, 0.1, 0.38);
+  const kitPack = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.44, 0.2), new THREE.MeshStandardMaterial({ color: 0x5a4a33, roughness: 1 }));
+  kitPack.position.set(-0.32, 0.24, 0.3);
+  kitPack.rotation.y = 0.4;
+  litangZone.npcGroup.add(bedroll, kitPack);
 }
 
 // 茶馆 / 旅馆建筑

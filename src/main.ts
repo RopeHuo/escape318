@@ -112,16 +112,16 @@ const curve = new THREE.CatmullRomCurve3([
   new THREE.Vector3(-20, 2, -420),
   new THREE.Vector3(0, 4, -560),
   new THREE.Vector3(-40, 6, -720),
-  new THREE.Vector3(10, 8, -880),
-  new THREE.Vector3(50, 10, -1040),
-  new THREE.Vector3(0, 12, -1200),
-  new THREE.Vector3(-30, 16, -1360),
-  new THREE.Vector3(20, 22, -1520),
-  new THREE.Vector3(0, 30, -1680),
-  new THREE.Vector3(-50, 45, -1840),
-  new THREE.Vector3(0, 70, -2000),
-  new THREE.Vector3(40, 95, -2160),
-  new THREE.Vector3(0, 120, -2320),
+  new THREE.Vector3(10, 52, -880),
+  new THREE.Vector3(50, 69, -1040),
+  new THREE.Vector3(0, 58, -1200),
+  new THREE.Vector3(-30, 30, -1360),
+  new THREE.Vector3(20, 42, -1520),
+  new THREE.Vector3(0, 56, -1680),
+  new THREE.Vector3(-50, 72, -1840),
+  new THREE.Vector3(0, 85, -2000),
+  new THREE.Vector3(40, 108, -2160),
+  new THREE.Vector3(0, 136, -2320),
   new THREE.Vector3(0, 150, -2480),
   new THREE.Vector3(10, 158, -2600),
 ]);
@@ -365,6 +365,25 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
       ctx.fillRect(14 + colI * 38, 16 + row * 40, 24, 28);
     }
   }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c2c'): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = fg;
+  ctx.lineWidth = 10;
+  ctx.strokeRect(14, 14, 484, 228);
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 74px sans-serif';
+  ctx.fillText(title, 256, 118);
+  ctx.font = '44px sans-serif';
+  ctx.fillText(sub, 256, 196);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
@@ -677,6 +696,26 @@ const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
   scene.add(ib);
 }
 
+// 康定坡地民居（河谷台地城镇，按坡面错落）
+{
+  const hr = mulberry32(555);
+  const hfacades = [0x9a8d7c, 0x8b8d90, 0x7d8590].map((b) => makeFacadeTexture(b));
+  for (let i = 0; i < 12; i++) {
+    const d = innZone.s - 140 + i * 24 + (hr() - 0.5) * 10;
+    const sm = sampleAtDist(d);
+    const off = -(16 + hr() * 16);
+    const h = 3 + hr() * 3.2;
+    const house = new THREE.Mesh(
+      new THREE.BoxGeometry(5 + hr() * 3, h, 4 + hr() * 2),
+      new THREE.MeshStandardMaterial({ map: hfacades[i % hfacades.length], roughness: 1 }),
+    );
+    const gy = heightAt(sm.u, off);
+    house.position.set(sm.p.x + sm.right.x * off, gy + h / 2 - 0.3, sm.p.z + sm.right.z * off);
+    house.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + (hr() - 0.5) * 0.3;
+    scene.add(house);
+  }
+}
+
 // 大渡河与桥
 {
   const sm = sampleAtDist(bridgeZone.s);
@@ -704,6 +743,149 @@ const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
   herBike.group.position.set(hbPos.x, sm.p.y + 0.06, hbPos.z);
   herBike.group.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + 0.5;
   scene.add(herBike.group);
+}
+
+// 二郎山隧道（G318 地面线真实地标：单洞双向，压缩呈现 180m）
+{
+  const tStart = 880, tEnd = 1060, step = 15;
+  const archSegs = 11;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const rows: THREE.Vector3[][] = [];
+  for (let d = tStart; d <= tEnd + 1; d += step) {
+    const sm = sampleAtDist(d);
+    const row: THREE.Vector3[] = [];
+    for (let j = 0; j < archSegs; j++) {
+      const th = Math.PI - (j / (archSegs - 1)) * Math.PI;
+      const x = Math.cos(th) * 5.6;
+      const y = Math.sin(th) * 4.4 + 0.05;
+      row.push(new THREE.Vector3(
+        sm.p.x + sm.right.x * x,
+        sm.p.y + y,
+        sm.p.z + sm.right.z * x,
+      ));
+    }
+    rows.push(row);
+  }
+  rows.forEach((row) => row.forEach((v) => positions.push(v.x, v.y, v.z)));
+  for (let i = 0; i < rows.length - 1; i++) {
+    for (let j = 0; j < archSegs - 1; j++) {
+      const a = i * archSegs + j, b = a + 1, c = a + archSegs, e = c + 1;
+      indices.push(a, c, b, b, c, e);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const tunnel = new THREE.Mesh(
+    geo,
+    new THREE.MeshStandardMaterial({ color: 0x232629, roughness: 1, side: THREE.DoubleSide }),
+  );
+  scene.add(tunnel);
+  // 两端洞口墙（半圆 + 矩形洞口）
+  for (const [pd, forward] of [[tStart, false], [tEnd, true]] as const) {
+    const sm = sampleAtDist(pd);
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, 5.7, 0, Math.PI, false);
+    shape.lineTo(-5.7, 0);
+    const hole = new THREE.Path();
+    hole.moveTo(-4.5, 0);
+    hole.lineTo(-4.5, 4.3);
+    hole.lineTo(4.5, 4.3);
+    hole.lineTo(4.5, 0);
+    hole.lineTo(-4.5, 0);
+    shape.holes.push(hole);
+    const portal = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape, 24),
+      new THREE.MeshStandardMaterial({ color: 0x7e8388, roughness: 1, side: THREE.DoubleSide }),
+    );
+    portal.position.set(sm.p.x, sm.p.y + 0.05, sm.p.z);
+    portal.scale.set(1, 0.79, 1);
+    if (forward) portal.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 0.05, sm.p.z + sm.tangent.z);
+    else portal.lookAt(sm.p.x - sm.tangent.x, sm.p.y + 0.05, sm.p.z - sm.tangent.z);
+    scene.add(portal);
+  }
+  // 隧道顶部灯带
+  const lightGeo = new THREE.PlaneGeometry(2.2, 0.55);
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0xffd9a0 });
+  const lightCount = 9;
+  const lights = new THREE.InstancedMesh(lightGeo, lightMat, lightCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < lightCount; i++) {
+    const d = tStart + 12 + i * ((tEnd - tStart - 24) / (lightCount - 1));
+    const sm = sampleAtDist(d);
+    dummy.position.set(sm.p.x, sm.p.y + 4.35, sm.p.z);
+    dummy.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 4.35, sm.p.z + sm.tangent.z);
+    dummy.rotateX(Math.PI / 2);
+    dummy.updateMatrix();
+    lights.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(lights);
+}
+
+// 泸定铁索桥意象（与车行道平行的大渡河另一侧）
+{
+  const sm = sampleAtDist(bridgeZone.s);
+  const zDir = sm.tangent.clone(); zDir.y = 0; zDir.normalize();
+  const deckY = sm.p.y - 2.5;
+  const a = sm.p.clone().addScaledVector(zDir, -34).addScaledVector(sm.right, -15); a.y = deckY;
+  const b = sm.p.clone().addScaledVector(zDir, 34).addScaledVector(sm.right, -15); b.y = deckY;
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8a7f6d, roughness: 1 });
+  for (const endP of [a, b]) {
+    const tw = new THREE.Mesh(new THREE.BoxGeometry(1.2, 3.4, 1.2), stoneMat);
+    tw.position.copy(endP);
+    tw.position.y += 1.2;
+    scene.add(tw);
+  }
+  const plankMat = new THREE.MeshStandardMaterial({ color: 0x6e5a44, roughness: 1 });
+  const segs = 22;
+  for (let i = 0; i < segs; i++) {
+    const tm = (i + 0.5) / segs;
+    const p0 = a.clone().lerp(b, tm);
+    p0.y -= Math.sin(Math.PI * tm) * 1.6;
+    const len = a.distanceTo(b) / segs;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.12, len + 0.15), plankMat);
+    plank.position.copy(p0);
+    const ahead = a.clone().lerp(b, Math.min(1, tm + 0.02));
+    plank.lookAt(ahead.x, p0.y, ahead.z);
+    scene.add(plank);
+  }
+  const chainMat = new THREE.MeshStandardMaterial({ color: 0x2c2e30, roughness: 0.6, metalness: 0.5 });
+  for (const sideOff of [-1.15, 1.15]) {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const p = a.clone().lerp(b, t);
+      p.y += 1.15 - Math.sin(Math.PI * t) * 0.55;
+      p.addScaledVector(sm.right, sideOff);
+      pts.push(p);
+    }
+    const tube = new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 32, 0.055, 6),
+      chainMat,
+    );
+    scene.add(tube);
+  }
+}
+
+// 雅安 318 零公里标志牌（川藏线起点，真实地标）
+{
+  const sm = sampleAtDist(teahouseZone.s);
+  const pos = sm.p.clone().addScaledVector(sm.right, 6.4);
+  const poleM = new THREE.Mesh(
+    new THREE.BoxGeometry(0.14, 2.6, 0.14),
+    new THREE.MeshStandardMaterial({ color: 0x555b60, roughness: 0.8 }),
+  );
+  poleM.position.set(pos.x, sm.p.y + 1.3, pos.z);
+  scene.add(poleM);
+  const board = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.8, 1.4),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture('国道318零公里', '川藏线起点 · 雅安') }),
+  );
+  board.position.set(pos.x, sm.p.y + 2.4, pos.z);
+  board.lookAt(pos.x - sm.tangent.x, sm.p.y + 2.4, pos.z - sm.tangent.z);
+  scene.add(board);
 }
 
 // 牦牛群（爬升段动态障碍）
@@ -749,6 +931,22 @@ for (let i = 0; i < 3; i++) {
     flag.rotation.y = Math.atan2(end.tangent.x, end.tangent.z);
     scene.add(flag);
   }
+  // 垭口「西出折多」石碑（真实地标）
+  const stelePos = end.p.clone().addScaledVector(end.right, -6.5);
+  const stele = new THREE.Mesh(
+    new THREE.BoxGeometry(1.7, 2.3, 0.45),
+    new THREE.MeshStandardMaterial({ color: 0x8d8a80, roughness: 1 }),
+  );
+  stele.position.set(stelePos.x, end.p.y + 1.15, stelePos.z);
+  stele.lookAt(stelePos.x - end.tangent.x, end.p.y + 1.15, stelePos.z - end.tangent.z);
+  scene.add(stele);
+  const steleFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.5, 2.0),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture('西出折多', '折多山垭口 4298m', '#d8d2c2', '#333333') }),
+  );
+  steleFace.position.set(stelePos.x - end.tangent.x * 0.26, end.p.y + 1.2, stelePos.z - end.tangent.z * 0.26);
+  steleFace.lookAt(stelePos.x - end.tangent.x * 2, end.p.y + 1.2, stelePos.z - end.tangent.z * 2);
+  scene.add(steleFace);
 }
 
 // 云层（柔边精灵，缓慢漂移）
@@ -1009,9 +1207,8 @@ function groundYAt(pos: THREE.Vector3, zone: Zone): number {
 function updateRide(dt: number) {
   const maxSpeed = 21 * (stamina < 25 ? 0.75 : 1) * (bikeCond < 30 ? 0.85 : 1);
   const throttle = down('KeyW', 'ArrowUp');
-  if (throttle) speed += 6.5 * dt * (1 - speed / maxSpeed);
+  if (throttle) speed += 7 * dt * (1 - speed / maxSpeed);
   if (down('KeyS', 'ArrowDown')) speed -= 26 * dt;
-  speed -= speed * 0.18 * dt;
   if (!throttle && !down('KeyS', 'ArrowDown')) speed -= (1.1 + speed * 0.1) * dt;
   speed = THREE.MathUtils.clamp(speed, 0, maxSpeed);
 
@@ -1156,7 +1353,7 @@ let perfNow = 0;
 function updateHud() {
   speedEl.textContent = String(Math.round(speed * 3.6));
   const sm = sampleAtDist(Math.min(sDist, ROUTE_LEN - 1));
-  altitudeEl.textContent = `海拔 ${Math.round(540 + sm.p.y * 25)} m`;
+  altitudeEl.textContent = `海拔 ${Math.round(510 + sm.p.y * 24)} m`;
   distanceEl.textContent = `成都出发 ${Math.round((sDist / ROUTE_LEN) * 317)} km`;
   staminaFill.style.width = `${stamina}%`;
   bikeFill.style.width = `${bikeCond}%`;

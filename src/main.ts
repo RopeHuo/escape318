@@ -435,7 +435,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const tier = i / 17;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.ConeGeometry((0.42 + pineRand() * 0.3) * (1 - tier * 0.45), 1.0 + pineRand() * 0.5, 6);
+    const eg = new THREE.ConeGeometry((0.42 + pineRand() * 0.3) * (1 - tier * 0.45), 1.25 + pineRand() * 0.6, 6);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.16, Math.sin(ang) * rad * 0.55),
@@ -830,6 +830,7 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
       const w = 15 + Math.floor(r() * 7);
       const h = 20 + Math.floor(r() * 8);
       const lit = r() < 0.16;
+      if (r() < 0.18) continue;
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
       if (lit) {
@@ -1181,11 +1182,16 @@ function buildBike(): BikeBuild {
     g.add(strap);
   }
   const windshield = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.44, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.38, roughness: 0.15, side: THREE.DoubleSide }),
+    new THREE.PlaneGeometry(0.36, 0.42),
+    new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.3, roughness: 0.15, side: THREE.DoubleSide }),
   );
   windshield.position.set(0, 1.14, 0.76);
   windshield.rotation.x = -0.35;
+  const shieldEdge = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.36, 6), darkMat);
+  shieldEdge.rotation.z = Math.PI / 2;
+  shieldEdge.rotation.x = -0.35;
+  shieldEdge.position.set(0, 1.34, 0.69);
+  g.add(shieldEdge);
   g.add(windshield);
   const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
   lamp.position.set(0, 0.8, 0.87);

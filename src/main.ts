@@ -453,7 +453,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const vx = fp.getX(vi);
     const vy = fp.getY(vi);
     const vz = fp.getZ(vi);
-    const n = Math.sin(vx * 12.3 + vy * 7.7 + vz * 9.1) * 0.15 + Math.sin(vy * 23.7 + vx * 5.3) * 0.09;
+    const n = Math.sin(vx * 12.3 + vy * 7.7 + vz * 9.1) * 0.2 + Math.sin(vy * 23.7 + vx * 5.3) * 0.12;
     const rl = Math.hypot(vx, vz) || 1;
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
@@ -501,7 +501,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   const treeColor = new THREE.Color();
   for (let i = 0; i < 170; i++) {
-    treeColor.setHSL(0.3 + rand() * 0.04, 0.42, 0.1 + rand() * 0.07);
+    treeColor.setHSL(0.3 + rand() * 0.04, 0.48, 0.09 + rand() * 0.06);
     for (const layer of coneLayers) layer.setColorAt(i, treeColor);
   }
   for (const layer of coneLayers) {
@@ -610,7 +610,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
     const profile: [number, number][] = [[1, 0], [0.88, 0.16], [0.68, 0.36], [0.5, 0.55], [0.33, 0.72], [0.18, 0.85], [0.06, 0.95], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
-    const geo = new THREE.LatheGeometry(pts, 23);
+    const geo = new THREE.LatheGeometry(pts, 27);
     const p = geo.getAttribute('position');
     const cols = new Float32Array(p.count * 3);
     for (let vi = 0; vi < p.count; vi++) {
@@ -1051,7 +1051,9 @@ function buildBike(): BikeBuild {
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.62, 8), metalMat);
   bar.rotation.z = Math.PI / 2;
   bar.position.set(0, 1.04, 0.6);
-  g.add(body, tank, tankBag, seat, pillion, engine, exhaust, muffler, fork, frontFender, bar);
+  const barBrace = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 6), metalMat);
+  barBrace.position.set(0, 1.13, 0.6);
+  g.add(body, tank, tankBag, seat, pillion, engine, exhaust, muffler, fork, frontFender, bar, barBrace);
   // 侧整流罩 / 水箱 / 发动机下护板 / 左侧摇臂与链条 / 后挡泥板与牌照
   for (const sx of [-1, 1]) {
     const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.55), bodyMat);
@@ -1161,6 +1163,9 @@ function buildBike(): BikeBuild {
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0x10151a, roughness: 0.15, metalness: 0.3 }));
   visor.position.set(0, 1.57, 0.21);
   visor.rotation.x = -0.15;
+  const helmetPeak = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.16), helmet.material as THREE.MeshStandardMaterial);
+  helmetPeak.position.set(0, 1.7, 0.19);
+  helmetPeak.rotation.x = -0.25;
   const chinBar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 0.14), helmet.material as THREE.MeshStandardMaterial);
   chinBar.position.set(0, 1.5, 0.17);
   const rollBag = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.36, 10), new THREE.MeshStandardMaterial({ color: 0x5a5c48, roughness: 1 }));
@@ -1203,7 +1208,7 @@ function buildBike(): BikeBuild {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
   belt.position.set(0, 0.99, -0.27);
   belt.rotation.x = 0.32;
-  rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
+  rider.add(torso, hips, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1.45, 0.85, 1);
@@ -1212,7 +1217,7 @@ function buildBike(): BikeBuild {
     upperArm.position.set(sx * 0.28, 1.28, 0.14);
     upperArm.rotation.x = 0.55;
     upperArm.rotation.z = sx * -0.18;
-    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), jacketLight);
+    const forearm = new THREE.Mesh(new THREE.CapsuleGeometry(0.055, 0.3, 4, 10), jacketMat);
     forearm.position.set(sx * 0.3, 1.12, 0.4);
     forearm.rotation.x = 1.25;
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a33, roughness: 0.8 }));
@@ -1321,6 +1326,9 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   const beam = new THREE.Mesh(new THREE.BoxGeometry(w * 0.96, 0.16, 0.1), woodMat);
   beam.position.set(0, h - 0.3, d / 2 + 0.05);
   g.add(door, beam);
+  const doorStep = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.16, 0.55), new THREE.MeshStandardMaterial({ color: 0x8a857a, roughness: 1 }));
+  doorStep.position.set(-w * 0.22, 0.08, d / 2 + 0.3);
+  g.add(doorStep);
   for (const sx of [-1, 1]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.15, h, 0.1), woodMat);
     post.position.set(sx * (w / 2 - 0.18), h / 2, d / 2 + 0.04);
@@ -1402,7 +1410,9 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
     mullH.position.set(sx * (w / 2 + 0.09), h * 0.58, -d * 0.08);
     const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, d * 0.9), woodMat);
     sideBeam.position.set(sx * (w / 2 + 0.04), h * 0.84, 0);
-    g.add(sFrame, sPane, mullV, mullH, sideBeam);
+    const sideBoard = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, d * 0.9), woodMat);
+    sideBoard.position.set(sx * (w / 2 + 0.03), h * 0.38, 0);
+    g.add(sFrame, sPane, mullV, mullH, sideBeam, sideBoard);
   }
   const backPane = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.9), paneDark);
   backPane.position.set(w * 0.16, h * 0.6, -d / 2 - 0.02);

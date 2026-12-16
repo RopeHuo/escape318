@@ -355,9 +355,9 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
     ctx.fillStyle = `rgba(${g},${g + 3},${g + 6},${0.25 + r() * 0.4})`;
     ctx.fillRect(r() * 256, r() * 256, 1.5, 1.5);
   }
-  ctx.strokeStyle = 'rgba(20,22,25,0.5)';
+  ctx.strokeStyle = 'rgba(20,22,25,0.28)';
   ctx.lineWidth = 1;
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 4; i++) {
     ctx.beginPath();
     let x = r() * 256, y = r() * 256;
     ctx.moveTo(x, y);
@@ -377,7 +377,7 @@ function makeRibbon(centerOff: number, width: number, yOff: number, color: numbe
   const indices: number[] = [];
   for (let i = 0; i < samples; i++) {
     const s = sampleAtDist((i / (samples - 1)) * ROUTE_LEN);
-    const v = (i / (samples - 1)) * ROUTE_LEN / 8;
+    const v = (i / (samples - 1)) * ROUTE_LEN / 13;
     for (const side of [-1, 1]) {
       const off = centerOff + side * (width / 2);
       positions.push(
@@ -912,7 +912,7 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
       new THREE.BoxGeometry(bw, h, bd),
       new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }),
     );
-    mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2, s.p.z + s.right.z * off);
+    mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2 - 0.35, s.p.z + s.right.z * off);
     mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z) + (rand() - 0.5) * 0.36;
     const roofSlab = new THREE.Mesh(
       new THREE.BoxGeometry(bw + 0.5, 0.22, bd + 0.5),
@@ -1930,7 +1930,7 @@ buildTunnel(GAOERSI_S - 95, GAOERSI_S + 95, '高尔寺山隧道', 'G318 · 海�
         new THREE.BoxGeometry(bw, h, bd),
         new THREE.MeshStandardMaterial({ map: facs[i % facs.length], roughness: 1 }),
       );
-      house.position.set(sm.p.x + sm.right.x * off, heightAt(sm.u, off) + h / 2 - 0.2, sm.p.z + sm.right.z * off);
+      house.position.set(sm.p.x + sm.right.x * off, heightAt(sm.u, off) + h / 2 - 0.55, sm.p.z + sm.right.z * off);
       house.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + (vr() - 0.5) * 0.35;
       const roofSlab = new THREE.Mesh(
         new THREE.BoxGeometry(bw + 0.45, 0.2, bd + 0.45),

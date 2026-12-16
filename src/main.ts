@@ -749,12 +749,13 @@ scene.add(makeRibbon(0.42, 0.55, 0.075, 0xa8adb0, asphaltTexture));
   for (let guard = 0; guard < 4000 && placedTufts < 340; guard++) {
     const u = rand();
     const sm = sampleAtDist(u * ROUTE_LEN);
-    if (sm.p.y > 100) continue;
+    // 雪线以上不种草，但毛垭草甸段（u>0.88）放行干草丛
+    if (sm.p.y > 100 && u < 0.88) continue;
     const side = rand() < 0.5 ? -1 : 1;
     const off = side * (4.5 + rand() * 26);
     td.position.set(sm.p.x + sm.right.x * off, heightAt(u, off), sm.p.z + sm.right.z * off);
     td.rotation.set(0, rand() * Math.PI, 0);
-    const sc = 0.85 + rand() * 0.85;
+    const sc = (0.85 + rand() * 0.85) * (u > 0.88 ? 1.5 : 1);
     td.scale.set(sc, sc * (0.8 + rand() * 0.5), sc);
     td.updateMatrix();
     tufts.setMatrixAt(placedTufts, td.matrix);
@@ -2134,6 +2135,21 @@ const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8
   scene.add(ib);
 }
 
+// 泸定女骑手的故障车（链条断了停在路边，无骑手、支架放下、前轮带偏）
+{
+  const propBike = buildBike();
+  propBike.rider.visible = false;
+  const smB = sampleAtDist(bridgeZone.s);
+  const bikePos = smB.p.clone().addScaledVector(smB.right, 7.6).addScaledVector(smB.tangent, 2.2);
+  bikePos.y = heightAt(bridgeZone.u, 7.6);
+  propBike.group.position.copy(bikePos);
+  propBike.group.rotation.y = Math.atan2(smB.tangent.x, smB.tangent.z) + 0.55;
+  propBike.group.rotation.z = 0.16;
+  propBike.wheels[0].rotation.y = 0.4;
+  propBike.group.traverse((o) => { if (o.name === 'sideStand') o.visible = true; });
+  scene.add(propBike.group);
+}
+
 // 康定坡地民居（河谷台地城镇，按坡面错落）
 {
   const hr = mulberry32(555);
@@ -2143,9 +2159,17 @@ const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8
     const sm = sampleAtDist(d);
     const off = -(16 + hr() * 16);
     const h = 3 + hr() * 3.2;
+    const bwH = 5 + hr() * 3;
+    const bdH = 4 + hr() * 2;
+    const hfacTex = hfacades[i % hfacades.length].clone();
+    hfacTex.needsUpdate = true;
+    hfacTex.repeat.set(Math.max(1, Math.round(bwH / 3)), 1);
+    const hfacMat = new THREE.MeshStandardMaterial({ map: hfacTex, roughness: 1 });
+    const hsideMat = new THREE.MeshStandardMaterial({ color: [0x9a8d7c, 0x8b8d90, 0x7d8590][i % 3], roughness: 1 });
+    const htopMat = new THREE.MeshStandardMaterial({ color: 0x5c564c, roughness: 1 });
     const house = new THREE.Mesh(
-      new THREE.BoxGeometry(5 + hr() * 3, h, 4 + hr() * 2),
-      new THREE.MeshStandardMaterial({ map: hfacades[i % hfacades.length], roughness: 1 }),
+      new THREE.BoxGeometry(bwH, h, bdH),
+      [hsideMat, hsideMat, htopMat, htopMat, hfacMat, hfacMat],
     );
     const gy = heightAt(sm.u, off);
     house.position.set(sm.p.x + sm.right.x * off, gy + h / 2 - 0.3, sm.p.z + sm.right.z * off);
@@ -3228,6 +3252,13 @@ function updateRide(dt: number) {
   const desired = pos.clone().addScaledVector(sm.tangent, -(5.6 + speedT * 1.0));
   desired.y = pos.y + 2.05 + speedT * 0.35;
   camPos.lerp(desired, 1 - Math.exp(-dt * 5));
+  // 相机贴地钳制：弯道内侧山体可能高于相机位（高尔寺山弯道曾把相机埋进土里）
+  {
+    const camS = Math.max(0, sDist - (5.6 + speedT * 1.0));
+    const camSm = sampleAtDist(camS);
+    const groundY = heightAt(camSm.u, lateral);
+    if (camPos.y < groundY + 0.6) camPos.y = groundY + 0.6;
+  }
   camera.position.copy(camPos);
   const sway = rushed && sDist > innZone.s ? Math.sin(perfNow * 1.7) * 0.3 : 0;
   camera.lookAt(pos.x + sm.tangent.x * 5, pos.y + 1.1 + sway, pos.z + sm.tangent.z * 5);

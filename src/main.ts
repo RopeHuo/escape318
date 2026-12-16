@@ -32,6 +32,13 @@ const endTextEl = $<HTMLElement>('end-text');
 const endChoicesEl = $<HTMLElement>('end-choices');
 const endStatsEl = $<HTMLElement>('end-stats');
 const endActionsEl = $<HTMLElement>('end-actions');
+const titleScreenEl = $<HTMLElement>('title-screen');
+const titleImgEl = $<HTMLImageElement>('title-img');
+const startBtnEl = $<HTMLButtonElement>('start-btn');
+const dialogueBgEl = $<HTMLImageElement>('dialogue-bg');
+const endImgEl = $<HTMLImageElement>('end-img');
+const galleryEl = $<HTMLElement>('gallery');
+const IMG = (name: string) => `${import.meta.env.BASE_URL}art/keyframes/${name}`;
 
 // ---------- 渲染器 / 场景 ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -985,6 +992,7 @@ const clouds: THREE.Sprite[] = [];
 // ---------- 状态 ----------
 type Mode = 'ride' | 'walk' | 'dialogue' | 'ended';
 let mode: Mode = 'ride';
+let started = false;
 let sDist = 10;
 let speed = 0;
 let lateral = 0;
@@ -1027,6 +1035,22 @@ function zoneNearPlayer(): Zone | undefined {
   return zones.find((z) => z.status === 'todo' && Math.abs(sDist - z.s) < 60);
 }
 
+// 关键帧与剧情节点对应（美术目标：写实电影感，见 art/ART_DIRECTION.md）
+const KEYFRAME_BY_ID: Record<string, string> = {
+  teahouse: '02-yaan-teahouse.jpg',
+  bridge: '03-luding-repair.jpg',
+  inn: '04-kangding-night.jpg',
+  phone: '04-kangding-night.jpg',
+};
+const GALLERY: { file: string; label: string }[] = [
+  { file: '01-dawn-departure-chengdu.jpg', label: '成都出发' },
+  { file: '02-yaan-teahouse.jpg', label: '雅安茶馆' },
+  { file: '03-luding-repair.jpg', label: '泸定大渡河' },
+  { file: '04-kangding-night.jpg', label: '康定夜宿' },
+  { file: '05-zhedduo-climb.jpg', label: '折多山爬升' },
+  { file: '06-pass-summit-sunset.jpg', label: '垭口日落' },
+];
+
 // ---------- 对话系统 ----------
 let dlgDef: EncounterDef | null = null;
 let dlgZoneId = '';
@@ -1049,6 +1073,11 @@ function showEncounter(def: EncounterDef, zoneId: string) {
   mode = 'dialogue';
   dialogueEl.hidden = false;
   dialogueNameEl.textContent = def.name;
+  const bg = KEYFRAME_BY_ID[def.id];
+  if (bg) {
+    dialogueBgEl.src = IMG(bg);
+    dialogueBgEl.hidden = false;
+  }
   renderDialogueLine(def.lines[0]);
 }
 function advanceDialogue() {
@@ -1100,6 +1129,7 @@ function finishDialogue() {
     dlgNext = null;
     showEncounter(next, dlgZoneId);
   } else {
+    dialogueBgEl.hidden = true;
     mode = 'walk';
     dlgDef = null;
   }
@@ -1150,11 +1180,28 @@ function handleInteractKey() {
 }
 
 // ---------- 结尾 ----------
+function buildGallery() {
+  galleryEl.innerHTML = '';
+  for (const item of GALLERY) {
+    const fig = document.createElement('figure');
+    const img = document.createElement('img');
+    img.src = IMG(item.file);
+    img.alt = item.label;
+    img.loading = 'lazy';
+    const cap = document.createElement('figcaption');
+    cap.textContent = item.label;
+    fig.append(img, cap);
+    galleryEl.appendChild(fig);
+  }
+}
 function triggerSummit() {
   mode = 'ended';
   speed = 0;
   promptEl.hidden = true;
   dialogueEl.hidden = true;
+  dialogueBgEl.hidden = true;
+  endImgEl.src = IMG('06-pass-summit-sunset.jpg');
+  buildGallery();
   endpanelEl.hidden = false;
   endTextEl.textContent =
     '日落把云海染成玫瑰色。手机在口袋里震了一下——草稿箱里躺着一句话：「对不起，我先走了。」' +
@@ -1205,6 +1252,11 @@ function groundYAt(pos: THREE.Vector3, zone: Zone): number {
 }
 
 function updateRide(dt: number) {
+  if (!started) {
+    setObjective('点击「出发」开始');
+    promptEl.hidden = true;
+    return;
+  }
   const maxSpeed = 21 * (stamina < 25 ? 0.75 : 1) * (bikeCond < 30 ? 0.85 : 1);
   const throttle = down('KeyW', 'ArrowUp');
   if (throttle) speed += 7 * dt * (1 - speed / maxSpeed);
@@ -1475,8 +1527,14 @@ scene.traverse((o) => {
   camPos.copy(heroBike.group.position).add(new THREE.Vector3(0, 3.4, 9));
   camera.position.copy(camPos);
 }
-setObjective('按住 W 出发，沿 318 向西');
-flash('按住 W 出发 · 认准路边琥珀灯，那就是停靠点');
+titleImgEl.src = IMG('06-pass-summit-sunset.jpg');
+startBtnEl.addEventListener('click', () => {
+  started = true;
+  titleScreenEl.hidden = true;
+  setObjective('按住 W 出发，沿 318 向西');
+  flash('按住 W 出发 · 认准路边琥珀灯，那就是停靠点');
+});
+setObjective('点击「出发」开始');
 animate();
 
 window.addEventListener('resize', () => {

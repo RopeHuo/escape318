@@ -438,8 +438,8 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const eg = new THREE.SphereGeometry(0.62 - tier * 0.25, 7, 5);
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.55 + i * 0.34, Math.sin(ang) * rad * 0.55),
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.5, ang, -Math.cos(ang) * 0.5)),
-      new THREE.Vector3(1.25, 0.5, 1.0),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.75, ang, -Math.cos(ang) * 0.75)),
+      new THREE.Vector3(1.55, 0.42, 1.15),
     );
     eg.applyMatrix4(m4);
     pineParts.push(eg);
@@ -501,13 +501,36 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   const treeColor = new THREE.Color();
   for (let i = 0; i < 170; i++) {
-    treeColor.setHSL(0.29 + rand() * 0.04, 0.3, 0.22 + rand() * 0.13);
+    treeColor.setHSL(0.3 + rand() * 0.04, 0.38, 0.17 + rand() * 0.1);
     for (const layer of coneLayers) layer.setColorAt(i, treeColor);
   }
   for (const layer of coneLayers) {
     if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
   }
   scene.add(...coneLayers, trunks);
+}
+
+// 路旁散石（近景地面不再光秃）
+{
+  const rockGeo = new THREE.DodecahedronGeometry(0.5, 0);
+  const rocks = new THREE.InstancedMesh(rockGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 140);
+  const rd = new THREE.Object3D();
+  const rCol = new THREE.Color();
+  for (let i = 0; i < 140; i++) {
+    const u = rand();
+    const sm = sampleAtDist(u * ROUTE_LEN);
+    const side = rand() < 0.5 ? -1 : 1;
+    const off = side * (5 + rand() * 40);
+    const sc = 0.35 + rand() * 1.1;
+    rd.position.set(sm.p.x + sm.right.x * off, heightAt(u, off) + sc * 0.12, sm.p.z + sm.right.z * off);
+    rd.rotation.set(rand() * 3, rand() * 3, rand() * 3);
+    rd.scale.set(sc, sc * (0.6 + rand() * 0.5), sc);
+    rd.updateMatrix();
+    rocks.setMatrixAt(i, rd.matrix);
+    rocks.setColorAt(i, rCol.setHSL(0.09 + rand() * 0.03, 0.08 + rand() * 0.08, 0.3 + rand() * 0.22));
+  }
+  if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
+  scene.add(rocks);
 }
 
 // 远山（雪山）
@@ -532,13 +555,13 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
     const profile: [number, number][] = [[1, 0], [0.84, 0.22], [0.58, 0.48], [0.34, 0.72], [0.12, 0.9], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
-    const geo = new THREE.LatheGeometry(pts, 11);
+    const geo = new THREE.LatheGeometry(pts, 15);
     const p = geo.getAttribute('position');
     for (let vi = 0; vi < p.count; vi++) {
       const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
       const ang = Math.atan2(vz, vx);
       const hgt = vy / height;
-      const n = Math.sin(ang * 3 + seed) * 0.17 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.09;
+      const n = Math.sin(ang * 3 + seed) * 0.22 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.11;
       const radial = 1 + n * (1 - hgt * 0.4);
       p.setXYZ(vi, vx * radial, vy + Math.sin(ang * 5 + seed) * height * 0.03 * (1 - hgt), vz * radial);
     }
@@ -691,6 +714,26 @@ const tileTex = canvasTex(256, 256, (ctx, r) => {
   }
 }, 55);
 tileTex.repeat.set(3, 2);
+const plasterTex = canvasTex(256, 256, (ctx, r) => {
+  ctx.fillStyle = '#ddd6c8';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 2600; i++) {
+    const v = 175 + Math.floor(r() * 65);
+    ctx.fillStyle = `rgba(${v},${v - 4},${v - 14},${0.12 + r() * 0.2})`;
+    ctx.fillRect(r() * 256, r() * 256, 2, 2);
+  }
+  ctx.strokeStyle = 'rgba(90,82,70,0.2)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 10; i++) {
+    ctx.beginPath();
+    let x = r() * 256, y = r() * 200;
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 4; j++) { x += (r() - 0.5) * 22; y += 12 + r() * 18; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  ctx.fillStyle = 'rgba(90,82,70,0.1)';
+  for (const y of [64, 128, 192]) ctx.fillRect(0, y, 256, 3);
+}, 66);
 
 function makeFacadeTexture(base: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -1015,6 +1058,13 @@ function buildBike(): BikeBuild {
   const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.06), jacketLight);
   backPanel.position.set(0, 1.22, -0.24);
   backPanel.rotation.x = 0.32;
+  const seamMat = new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.95 });
+  const seam1 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), seamMat);
+  seam1.position.set(0, 1.32, -0.285);
+  seam1.rotation.x = 0.32;
+  const seam2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), seamMat);
+  seam2.position.set(0, 1.16, -0.295);
+  seam2.rotation.x = 0.32;
   const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xcfd6d8 }));
   reflector.position.set(0, 1.32, -0.29);
   reflector.rotation.x = 0.32;
@@ -1037,7 +1087,7 @@ function buildBike(): BikeBuild {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
   belt.position.set(0, 0.99, -0.27);
   belt.rotation.x = 0.32;
-  rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
+  rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1.3, 0.8, 1);
@@ -1131,7 +1181,10 @@ scene.add(playerFigure);
 // ---------- 建筑 ----------
 function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: number, windows = false): THREE.Group {
   const g = new THREE.Group();
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: wall, roughness: 1 }));
+  const wallTex = plasterTex.clone();
+  wallTex.needsUpdate = true;
+  wallTex.repeat.set(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: wallTex, color: wall, roughness: 1 }));
   walls.position.y = h / 2;
   g.add(walls);
   const stoneBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.5, d + 0.18), new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 1 }));
@@ -1178,6 +1231,14 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
     const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, d + 0.5), woodMat);
     fascia.position.set(sx * (halfW - 0.02), h + 0.02, 0);
     g.add(fascia);
+  }
+  const gutterMat = new THREE.MeshStandardMaterial({ color: 0x3c4145, roughness: 0.6, metalness: 0.4 });
+  for (const sx of [-1, 1]) {
+    const gutter = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, d + 0.55), gutterMat);
+    gutter.position.set(sx * (halfW + 0.05), h - 0.06, 0);
+    const downspout = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, h, 8), gutterMat);
+    downspout.position.set(sx * (halfW + 0.05), h / 2, d / 2 + 0.15);
+    g.add(gutter, downspout);
   }
   const paneLit = new THREE.MeshBasicMaterial({ color: 0xffb45c });
   const paneDark = new THREE.MeshStandardMaterial({ color: 0x1d242e, roughness: 0.3, metalness: 0.2 });

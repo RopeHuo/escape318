@@ -55,6 +55,14 @@ body {
   display: flex; justify-content: space-between; font-size: 11px; opacity: .65; margin-top: 16px;
 }
 
+#photo-btn {
+  position: fixed; left: 22px; top: 118px; z-index: 10; appearance: none; cursor: pointer;
+  border: 1px solid rgba(255,255,255,.25); background: rgba(12,18,24,.55); color: #ffd9ae;
+  font-family: inherit; font-size: 12px; letter-spacing: .08em; padding: 7px 13px; border-radius: 99px;
+  backdrop-filter: blur(6px);
+}
+#photo-btn:hover { background: rgba(217,138,74,.35); }
+
 #objective {
   position: fixed; top: 86px; left: 50%; transform: translateX(-50%); z-index: 10;
   background: rgba(12,18,24,.55); border: 1px solid rgba(255,255,255,.14);
@@ -182,6 +190,7 @@ body {
   #topbar .title { font-size: 19px; }
   #status { width: 168px; top: 12px; right: 12px; padding: 9px 11px; }
   #objective { top: 124px; left: 12px; right: 12px; transform: none; font-size: 11px; padding: 6px 12px; }
+  #photo-btn { top: 168px; left: 12px; }
   #speedo { bottom: 196px; right: 14px; }
   #speed { font-size: 32px; }
   #progress-wrap { width: 92vw; }

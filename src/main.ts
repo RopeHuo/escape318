@@ -49,7 +49,7 @@ const IMG = (name: string) => `${import.meta.env.BASE_URL}art/keyframes/${name}`
 // ---------- 渲染器 / 场景 ----------
 const renderer = ((): THREE.WebGLRenderer => {
   try {
-    return new THREE.WebGLRenderer({ antialias: true });
+    return new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   } catch (err) {
     appEl.textContent = '当前浏览器不支持 WebGL，无法运行本游戏。请使用最新版桌面 Chrome / Edge 或 Safari。';
     throw err;
@@ -196,10 +196,13 @@ function heightAt(u: number, off: number): number {
   const a = Math.abs(off);
   let y = baseY - 1.0;
   if (a > 12) {
-    const t = (a - 12) / 128;
+    const tRaw = (a - 12) / 128;
+    const t = Math.min(tRaw, 1.5);
     // 成都平原段全程平坦，丘陵从名山/雅安一带才逐渐起伏
     const plain = THREE.MathUtils.smoothstep(u, 0.18, 0.45);
     y += plain * (t * t * (16 + 10 * Math.sin(u * 150 + off * 0.11)) + Math.sin(u * 330 + off * 0.9) * 1.2 * t);
+    // 远边缘回落，避免地形带在天际线形成平顶悬崖切口
+    if (a > 190) y -= (a - 190) * 0.45 * plain;
   } else {
     y -= a * 0.04;
   }
@@ -378,9 +381,9 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
 {
   const leafTints = [0xa8a8a8, 0xcacaca, 0xececec];
   const layerGeos = [
-    new THREE.ConeGeometry(1.5, 2.2, 8),
-    new THREE.ConeGeometry(1.12, 1.9, 8),
-    new THREE.ConeGeometry(0.72, 1.6, 8),
+    new THREE.ConeGeometry(1.5, 2.2, 12),
+    new THREE.ConeGeometry(1.12, 1.9, 12),
+    new THREE.ConeGeometry(0.72, 1.6, 12),
   ];
   layerGeos[0].translate(0, 1.9, 0);
   layerGeos[1].translate(0, 3.1, 0);
@@ -400,7 +403,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
     const side = rand() < 0.5 ? -1 : 1;
     const off = side * (9 + rand() * 45);
     dummy.position.set(s.p.x + s.right.x * off, heightAt(u, off), s.p.z + s.right.z * off);
-    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI * 2, (rand() - 0.5) * 0.1);
     const sc = 0.8 + rand() * 0.9;
     dummy.scale.set(sc, sc, sc);
     dummy.updateMatrix();
@@ -475,15 +478,20 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
     ctx.fillStyle = `rgba(20,18,16,${0.05 + r() * 0.09})`;
     ctx.fillRect(r() * 128, r() * 120, 2 + r() * 3, 40 + r() * 110);
   }
+  // 补灰墙面斑块
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = `rgba(232,226,212,${0.06 + r() * 0.1})`;
+    ctx.fillRect(r() * 100, r() * 200, 14 + r() * 30, 10 + r() * 22);
+  }
   // 地面勒脚深色带
   ctx.fillStyle = 'rgba(28,26,24,0.4)';
   ctx.fillRect(0, 230, 128, 26);
-  for (let row = 0; row < 6; row++) {
+  for (let row = 0; row < 5; row++) {
     for (let colI = 0; colI < 3; colI++) {
-      const x = 16 + colI * 38;
-      const y = 14 + row * 38;
-      const w = 20;
-      const h = 26;
+      const x = 18 + colI * 38;
+      const y = 18 + row * 44;
+      const w = 17;
+      const h = 24;
       const lit = r() < 0.1;
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
@@ -647,9 +655,13 @@ function buildBike(): BikeBuild {
   const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 10), metalMat);
   muffler.rotation.x = Math.PI / 2 - 0.08;
   muffler.position.set(0.27, 0.44, -0.68);
-  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.85, 0.09), metalMat);
-  fork.position.set(0, 0.55, 0.72);
-  fork.rotation.x = 0.3;
+  const fork = new THREE.Group();
+  for (const fx of [-0.09, 0.09]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.82, 8), metalMat);
+    leg.position.set(fx, 0.68, 0.69);
+    leg.rotation.x = -0.28;
+    fork.add(leg);
+  }
   const frontFender = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.55), bodyMat);
   frontFender.position.set(0, 0.7, 0.8);
   frontFender.rotation.x = -0.18;
@@ -657,6 +669,30 @@ function buildBike(): BikeBuild {
   bar.rotation.z = Math.PI / 2;
   bar.position.set(0, 1.04, 0.6);
   g.add(body, tank, tankBag, seat, engine, exhaust, muffler, fork, frontFender, bar);
+  // 侧整流罩 / 水箱 / 发动机下护板 / 左侧摇臂与链条 / 后挡泥板与牌照
+  for (const sx of [-1, 1]) {
+    const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.55), bodyMat);
+    shroud.position.set(sx * 0.21, 0.68, 0.38);
+    shroud.rotation.z = sx * -0.32;
+    g.add(shroud);
+  }
+  const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.06), darkMat);
+  radiator.position.set(0, 0.62, 0.52);
+  radiator.rotation.x = -0.2;
+  const skid = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.45), metalMat);
+  skid.position.set(0, 0.2, 0.15);
+  skid.rotation.x = 0.12;
+  const swingarm = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.1, 0.75), darkMat);
+  swingarm.position.set(-0.17, 0.37, -0.38);
+  const chainRun = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.04, 0.72), darkMat);
+  chainRun.position.set(-0.21, 0.43, -0.38);
+  const rearFender = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.04, 0.5), bodyMat);
+  rearFender.position.set(0, 0.72, -0.8);
+  rearFender.rotation.x = 0.35;
+  const plate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.02), new THREE.MeshBasicMaterial({ color: 0xe8e6df }));
+  plate.position.set(0, 0.6, -1.03);
+  plate.rotation.x = 0.2;
+  g.add(radiator, skid, swingarm, chainRun, rearFender, plate);
   for (const sx of [-1, 1]) {
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.13, 8), darkMat);
     grip.rotation.z = Math.PI / 2;
@@ -719,7 +755,16 @@ function buildBike(): BikeBuild {
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0x10151a, roughness: 0.15, metalness: 0.3 }));
   visor.position.set(0, 1.57, 0.21);
   visor.rotation.x = -0.15;
-  rider.add(torso, hips, head, helmet, visor);
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.42, 0.06), jacketLight);
+  backPanel.position.set(0, 1.22, -0.24);
+  backPanel.rotation.x = 0.32;
+  const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xcfd6d8 }));
+  reflector.position.set(0, 1.32, -0.29);
+  reflector.rotation.x = 0.32;
+  const helmetSpoiler = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.14), helmet.material as THREE.MeshStandardMaterial);
+  helmetSpoiler.position.set(0, 1.7, -0.17);
+  helmetSpoiler.rotation.x = 0.45;
+  rider.add(torso, hips, head, helmet, visor, backPanel, reflector, helmetSpoiler);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1, 0.8, 1);
@@ -777,6 +822,13 @@ function makeFigure(bodyColor: number, withPack = false): THREE.Group {
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.145, 16, 12), hairMat);
   hair.scale.set(1, 0.78, 1.02);
   hair.position.set(0, 1.72, -0.025);
+  if (!withPack) {
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.16, 0.07, 12), hairMat);
+    cap.position.y = 1.78;
+    const brim = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.02, 0.14), hairMat);
+    brim.position.set(0, 1.76, 0.17);
+    g.add(cap, brim);
+  }
   g.add(torso, shoulders, neck, head, hair);
   if (withPack) {
     const packMat = new THREE.MeshStandardMaterial({ color: 0x5c4a33, roughness: 1 });
@@ -1183,6 +1235,12 @@ buildTunnel(GAOERSI_S - 95, GAOERSI_S + 95, '高尔寺山隧道', 'G318 · 海�
       roofSlab.position.set(house.position.x, house.position.y + h / 2 + 0.1, house.position.z);
       roofSlab.rotation.y = house.rotation.y;
       scene.add(house, roofSlab);
+      if (vr() < 0.45) {
+        const upper = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.62, 1.1, bd * 0.62), house.material);
+        upper.position.set(house.position.x + (vr() - 0.5) * 0.8, house.position.y + h / 2 + 0.55, house.position.z);
+        upper.rotation.y = house.rotation.y;
+        scene.add(upper);
+      }
     }
   }
   villageHouses(xinduqiaoZone, 9, 260, 1001);
@@ -1365,6 +1423,7 @@ window.addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.repeat) return;
   if (e.code === 'Escape') { togglePause(); return; }
+  if (e.code === 'KeyP') { if (started && !paused) takePostcard(); return; }
   keys.add(e.code);
   if (e.code === 'Digit1' || e.code === 'Digit2') {
     const idx = e.code === 'Digit1' ? 0 : 1;
@@ -1677,6 +1736,74 @@ function triggerLitang() {
     endChoicesEl.appendChild(btn);
   }
 }
+
+// ---------- 照片模式（明信片生成） ----------
+const LANDMARKS = [
+  { s: 0, name: '成都出发', file: 'chengdu' },
+  { s: 680, name: '雅安 · 318零公里', file: 'yaan' },
+  { s: 1320, name: '泸定大渡河', file: 'luding' },
+  { s: 1950, name: '康定', file: 'kangding' },
+  { s: SUMMIT_S, name: '折多山垭口', file: 'zhedduo' },
+  { s: XINDUQIAO_S, name: '新都桥', file: 'xinduqiao' },
+  { s: GAOERSI_S, name: '高尔寺山', file: 'gaoershan' },
+  { s: distAtParam(25 / (CURVE_POINTS - 1)), name: '雅江', file: 'yajiang' },
+  { s: distAtParam(29 / (CURVE_POINTS - 1)), name: '卡子拉山', file: 'kazila' },
+  { s: LITANG_S, name: '理塘毛垭草原', file: 'litang' },
+];
+function nearestLandmark() {
+  let best = LANDMARKS[0];
+  let bd = Infinity;
+  for (const lm of LANDMARKS) {
+    const d = Math.abs(sDist - lm.s);
+    if (d < bd) { bd = d; best = lm; }
+  }
+  return best;
+}
+function takePostcard() {
+  renderer.render(scene, camera);
+  const src = renderer.domElement;
+  const out = document.createElement('canvas');
+  out.width = 1280;
+  out.height = 720;
+  const ctx = out.getContext('2d')!;
+  const sw = src.width;
+  const sh = src.height;
+  let cw = sw;
+  let ch = sw / (16 / 9);
+  if (ch > sh) { ch = sh; cw = sh * (16 / 9); }
+  ctx.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, out.width, out.height);
+  const grad = ctx.createLinearGradient(0, out.height - 180, 0, out.height);
+  grad.addColorStop(0, 'rgba(8,12,16,0)');
+  grad.addColorStop(1, 'rgba(8,12,16,0.82)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, out.height - 180, out.width, 180);
+  const place = nearestLandmark();
+  const alt = Math.round(510 + sampleAtDist(Math.min(sDist, ROUTE_LEN - 1)).p.y * 24);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f2e8d5';
+  ctx.font = '600 34px sans-serif';
+  ctx.fillText(`出逃318 · ${place.name}`, 36, out.height - 88);
+  ctx.font = '26px sans-serif';
+  ctx.fillStyle = '#d9c9a8';
+  ctx.fillText(`海拔 ${alt} m · 成都出发 ${Math.round((sDist / ROUTE_LEN) * TOTAL_KM)} km · G318 川藏南线`, 36, out.height - 44);
+  ctx.textAlign = 'right';
+  ctx.font = '600 22px sans-serif';
+  ctx.fillStyle = '#e8a34e';
+  ctx.fillText('ROPEHUO', out.width - 36, out.height - 44);
+  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(10, 10, out.width - 20, out.height - 20);
+  out.toBlob((blob) => {
+    if (!blob) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `escape318-${place.file}-${alt}m.png`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    flash('明信片已生成 · 已保存为 PNG');
+  }, 'image/png');
+}
+$('photo-btn').addEventListener('click', () => { if (started && !paused) takePostcard(); });
 
 // ---------- 更新 ----------
 const clock = new THREE.Clock();

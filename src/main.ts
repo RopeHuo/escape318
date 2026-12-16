@@ -435,7 +435,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const tier = i / 17;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.ConeGeometry((0.42 + pineRand() * 0.3) * (1 - tier * 0.45), 1.25 + pineRand() * 0.6, 6);
+    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.35 + pineRand() * 0.6, 6);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.16, Math.sin(ang) * rad * 0.55),
@@ -826,11 +826,11 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
   for (let row = 0; row < 5; row++) {
     for (let colI = 0; colI < 3; colI++) {
       const x = 18 + colI * 38 + (r() - 0.5) * 5;
-      const y = 18 + row * 44;
+      const y = 18 + row * 44 + (r() - 0.5) * 6;
       const w = 15 + Math.floor(r() * 7);
       const h = 20 + Math.floor(r() * 8);
       const lit = r() < 0.16;
-      if (r() < 0.18) continue;
+      if (r() < 0.3) continue;
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
       if (lit) {
@@ -1126,6 +1126,15 @@ function buildBike(): BikeBuild {
   plate.position.set(0, 0.6, -1.03);
   plate.rotation.x = 0.2;
   g.add(radiator, skid, swingarm, chainRun, rearFender, plate);
+  for (const sx of [-1, 1]) {
+    const shock = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.34, 8), metalMat);
+    shock.position.set(sx * 0.17, 0.52, -0.52);
+    shock.rotation.x = 0.35;
+    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.18, 8), new THREE.MeshStandardMaterial({ color: 0x8a3324, roughness: 0.6 }));
+    spring.position.set(sx * 0.17, 0.47, -0.55);
+    spring.rotation.x = 0.35;
+    g.add(shock, spring);
+  }
   const sideStand = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.45, 6), darkMat);
   sideStand.rotation.z = 0.5;
   sideStand.position.set(-0.3, 0.2, 0.05);
@@ -1274,6 +1283,12 @@ function buildBike(): BikeBuild {
   const helmetStripe = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.3), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.4 }));
   helmetStripe.position.set(0, 1.775, -0.01);
   helmetStripe.rotation.x = 0.35;
+  for (const sx of [-1, 1]) {
+    const earPod = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), helmet.material as THREE.MeshStandardMaterial);
+    earPod.scale.set(0.45, 0.85, 1.1);
+    earPod.position.set(sx * 0.17, 1.57, 0.02);
+    rider.add(earPod);
+  }
   const helmetRearLight = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.035, 0.02), new THREE.MeshBasicMaterial({ color: 0xff5544 }));
   helmetRearLight.position.set(0, 1.6, -0.2);
   helmetRearLight.rotation.x = 0.35;

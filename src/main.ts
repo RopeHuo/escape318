@@ -1092,6 +1092,12 @@ function buildBike(): BikeBuild {
   tank.position.set(0, 0.82, 0.22);
   const tankBag = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.13, 0.42), new THREE.MeshStandardMaterial({ color: 0x24272a, roughness: 0.95 }));
   tankBag.position.set(0, 0.99, 0.18);
+  for (const sx of [-1, 1]) {
+    const kneePadBike = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.3), new THREE.MeshStandardMaterial({ color: 0x1e2022, roughness: 0.95 }));
+    kneePadBike.position.set(sx * 0.19, 0.78, 0.3);
+    kneePadBike.rotation.z = sx * -0.3;
+    g.add(kneePadBike);
+  }
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.6), darkMat);
   seat.position.set(0, 0.8, -0.42);
   const pillion = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.3), new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.9 }));
@@ -1371,6 +1377,10 @@ function buildBike(): BikeBuild {
     forearm.rotation.x = 1.25;
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), new THREE.MeshStandardMaterial({ color: 0x6b4a33, roughness: 0.8 }));
     glove.position.set(sx * 0.3, 1.05, 0.58);
+    const gauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.12, 10), jacketMat);
+    gauntlet.position.set(sx * 0.3, 1.12, 0.48);
+    gauntlet.rotation.x = 1.25;
+    rider.add(gauntlet);
     const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.08, 0.3, 4, 10), pantsMat);
     thigh.position.set(sx * 0.24, 0.8, 0.02);
     thigh.rotation.x = 1.35;

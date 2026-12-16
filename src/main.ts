@@ -435,11 +435,11 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const tier = i / 13;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.SphereGeometry(0.55 - tier * 0.2, 7, 5);
+    const eg = new THREE.SphereGeometry(0.55 - tier * 0.2, 6, 4);
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.26, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(ang) * 0.95, ang, -Math.cos(ang) * 0.95)),
-      new THREE.Vector3(1.55, 0.42, 1.15),
+      new THREE.Vector3(1.45, 0.55, 1.1),
     );
     eg.applyMatrix4(m4);
     pineParts.push(eg);
@@ -453,7 +453,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const vx = fp.getX(vi);
     const vy = fp.getY(vi);
     const vz = fp.getZ(vi);
-    const n = Math.sin(vx * 12.3 + vy * 7.7 + vz * 9.1) * 0.1 + Math.sin(vy * 23.7 + vx * 5.3) * 0.06;
+    const n = Math.sin(vx * 12.3 + vy * 7.7 + vz * 9.1) * 0.15 + Math.sin(vy * 23.7 + vx * 5.3) * 0.09;
     const rl = Math.hypot(vx, vz) || 1;
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
@@ -571,7 +571,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     const off = side * (4.5 + rand() * 26);
     td.position.set(sm.p.x + sm.right.x * off, heightAt(u, off), sm.p.z + sm.right.z * off);
     td.rotation.set(0, rand() * Math.PI, 0);
-    const sc = 0.7 + rand() * 0.8;
+    const sc = 0.85 + rand() * 0.85;
     td.scale.set(sc, sc * (0.8 + rand() * 0.5), sc);
     td.updateMatrix();
     tufts.setMatrixAt(placedTufts, td.matrix);
@@ -610,14 +610,14 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
     const profile: [number, number][] = [[1, 0], [0.88, 0.16], [0.68, 0.36], [0.5, 0.55], [0.33, 0.72], [0.18, 0.85], [0.06, 0.95], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
-    const geo = new THREE.LatheGeometry(pts, 19);
+    const geo = new THREE.LatheGeometry(pts, 23);
     const p = geo.getAttribute('position');
     const cols = new Float32Array(p.count * 3);
     for (let vi = 0; vi < p.count; vi++) {
       const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
       const ang = Math.atan2(vz, vx);
       const hgt = vy / height;
-      const n = Math.sin(ang * 3 + seed) * 0.3 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.16;
+      const n = Math.sin(ang * 3 + seed) * 0.38 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.16 + Math.sin(ang * 13 + seed * 4.7) * 0.07;
       const radial = 1 + n * (1 - hgt * 0.4);
       p.setXYZ(vi, vx * radial, vy + Math.sin(ang * 5 + seed) * height * 0.03 * (1 - hgt), vz * radial);
       const patch = 0.5 + 0.5 * Math.sin(ang * 9 + seed * 3 + vy * 0.2);
@@ -1095,7 +1095,7 @@ function buildBike(): BikeBuild {
     pannier.position.set(sx * 0.34, 0.55, -0.62);
     const lid = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.06, 0.52), lidMat);
     lid.position.set(sx * 0.34, 0.74, -0.62);
-    const rearStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8dcda }));
+    const rearStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.02), new THREE.MeshStandardMaterial({ color: 0xc9cdc6, roughness: 0.5 }));
     rearStrip.position.set(sx * 0.34, 0.56, -0.89);
     const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8c3a }));
     indicator.position.set(sx * 0.44, 0.72, -0.95);
@@ -1109,7 +1109,7 @@ function buildBike(): BikeBuild {
     mirrorStalk.position.set(sx * 0.36, 1.14, 0.6);
     mirrorStalk.rotation.z = sx * -0.35;
     const mirror = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), darkMat);
-    mirror.scale.set(1.25, 0.85, 0.45);
+    mirror.scale.set(1.45, 0.95, 0.45);
     mirror.position.set(sx * 0.4, 1.24, 0.58);
     g.add(mirrorStalk, mirror);
   }
@@ -1130,7 +1130,7 @@ function buildBike(): BikeBuild {
   }
   const windshield = new THREE.Mesh(
     new THREE.PlaneGeometry(0.44, 0.42),
-    new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.45, roughness: 0.15, side: THREE.DoubleSide }),
+    new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.38, roughness: 0.15, side: THREE.DoubleSide }),
   );
   windshield.position.set(0, 1.14, 0.76);
   windshield.rotation.x = -0.35;
@@ -1146,7 +1146,7 @@ function buildBike(): BikeBuild {
   const jacketLight = new THREE.MeshStandardMaterial({ map: jacketTex, color: 0xd8d8d8, roughness: 0.85 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x474d42, roughness: 0.95 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b48f, roughness: 0.8 });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.24, 0.58, 14), jacketMat);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.58, 14), jacketMat);
   torso.scale.set(1, 1, 0.78);
   torso.position.set(0, 1.18, -0.05);
   torso.rotation.x = 0.32;
@@ -1155,9 +1155,9 @@ function buildBike(): BikeBuild {
   hips.position.set(0, 0.92, -0.18);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 12), skinMat);
   head.position.set(0, 1.58, 0.06);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.185, 16, 12), new THREE.MeshStandardMaterial({ color: 0x394047, roughness: 0.25, metalness: 0.15 }));
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.195, 16, 12), new THREE.MeshStandardMaterial({ color: 0x394047, roughness: 0.25, metalness: 0.15 }));
   helmet.position.set(0, 1.6, 0.03);
-  helmet.scale.set(1, 0.88, 1.12);
+  helmet.scale.set(1, 0.92, 1.15);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0x10151a, roughness: 0.15, metalness: 0.3 }));
   visor.position.set(0, 1.57, 0.21);
   visor.rotation.x = -0.15;
@@ -1206,8 +1206,8 @@ function buildBike(): BikeBuild {
   rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
-    shoulder.scale.set(1.3, 0.8, 1);
-    shoulder.position.set(sx * 0.27, 1.4, 0.02);
+    shoulder.scale.set(1.45, 0.85, 1);
+    shoulder.position.set(sx * 0.28, 1.4, 0.02);
     const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.26, 4, 10), jacketLight);
     upperArm.position.set(sx * 0.28, 1.28, 0.14);
     upperArm.rotation.x = 0.55;

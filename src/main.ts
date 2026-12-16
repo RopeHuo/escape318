@@ -37,6 +37,10 @@ const endActionsEl = $<HTMLElement>('end-actions');
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
 appEl.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -45,12 +49,60 @@ scene.fog = new THREE.FogExp2(0x8fa6b8, 0.0016);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 3000);
 
-const hemi = new THREE.HemisphereLight(0xbfd4e6, 0x4b5548, 0.95);
+const hemi = new THREE.HemisphereLight(0xbfd4e6, 0x44503e, 0.55);
 scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xffe3b3, 1.7);
-sun.position.set(80, 160, 60);
-sun.target.position.set(0, 0, -1400);
+sun.position.set(45, 80, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -45;
+sun.shadow.camera.right = 45;
+sun.shadow.camera.top = 45;
+sun.shadow.camera.bottom = -45;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 260;
+sun.shadow.bias = -0.0005;
 scene.add(sun, sun.target);
+
+// 渐变天空球（颜色由 updateSky 按行程阶段驱动）
+const skyUniforms = {
+  topColor: { value: new THREE.Color(0x7490ad) },
+  horizonColor: { value: new THREE.Color(0xe3cda6) },
+  bottomColor: { value: new THREE.Color(0x8b9aa5) },
+};
+const skyMesh = new THREE.Mesh(
+  new THREE.SphereGeometry(2400, 24, 12),
+  new THREE.ShaderMaterial({
+    uniforms: skyUniforms,
+    side: THREE.BackSide,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 vWorldPosition;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = wp.xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      uniform vec3 topColor;
+      uniform vec3 horizonColor;
+      uniform vec3 bottomColor;
+      varying vec3 vWorldPosition;
+      void main() {
+        float h = normalize(vWorldPosition - cameraPosition).y;
+        vec3 col = h >= 0.0
+          ? mix(horizonColor, topColor, pow(h, 0.55))
+          : mix(horizonColor, bottomColor, pow(-h, 0.6));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }),
+);
+skyMesh.name = 'sky';
+skyMesh.renderOrder = -1;
+skyMesh.frustumCulled = false;
+scene.add(skyMesh);
 
 // ---------- 路线（成都 → 折多山，压缩呈现） ----------
 const curve = new THREE.CatmullRomCurve3([
@@ -91,7 +143,9 @@ function heightAt(u: number, off: number): number {
   let y = baseY - 1.0;
   if (a > 12) {
     const t = (a - 12) / 128;
-    y += t * t * (16 + 10 * Math.sin(u * 150 + off * 0.11)) + Math.sin(u * 330 + off * 0.9) * 1.2 * t;
+    // 成都平原段全程平坦，丘陵从名山/雅安一带才逐渐起伏
+    const plain = THREE.MathUtils.smoothstep(u, 0.18, 0.45);
+    y += plain * (t * t * (16 + 10 * Math.sin(u * 150 + off * 0.11)) + Math.sin(u * 330 + off * 0.9) * 1.2 * t);
   } else {
     y -= a * 0.04;
   }
@@ -110,38 +164,83 @@ const rand = mulberry32(20261216);
 // ---------- 地形 ----------
 {
   const rows = 180;
-  const offsets = [-140, -60, -25, -11, 11, 25, 60, 140];
+  const offsets = [-260, -140, -60, -25, -11, 11, 25, 60, 140, 260];
   const cols = offsets.length;
   const positions: number[] = [];
+  const colors: number[] = [];
   const indices: number[] = [];
+  const grassA = new THREE.Color(0x46613a);
+  const grassB = new THREE.Color(0x71804f);
+  const rockC = new THREE.Color(0x7d7264);
+  const snowC = new THREE.Color(0xe8edf0);
+  const tmpC = new THREE.Color();
   for (let i = 0; i < rows; i++) {
     const u = i / (rows - 1);
     const s = sampleAtDist(u * ROUTE_LEN);
     for (const off of offsets) {
       const x = s.p.x + s.right.x * off;
       const z = s.p.z + s.right.z * off;
-      positions.push(x, heightAt(u, off), z);
+      const y = heightAt(u, off);
+      positions.push(x, y, z);
+      const n = 0.5 + 0.5 * Math.sin(u * 820 + off * 2.1) * Math.sin(u * 260 - off * 0.7);
+      tmpC.lerpColors(grassA, grassB, n * 0.55);
+      tmpC.lerp(rockC, THREE.MathUtils.smoothstep(y, 55, 120));
+      tmpC.lerp(snowC, THREE.MathUtils.smoothstep(y, 122, 152));
+      colors.push(tmpC.r, tmpC.g, tmpC.b);
     }
   }
   for (let i = 0; i < rows - 1; i++) {
     for (let j = 0; j < cols - 1; j++) {
       const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1;
-      indices.push(a, c, b, b, c, d);
+      indices.push(a, b, c, b, d, c);
     }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x66785c, roughness: 1 })));
+  const terrainMesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  terrainMesh.name = 'terrain';
+  scene.add(terrainMesh);
 }
 
 // ---------- 道路 ----------
-function makeRibbon(centerOff: number, width: number, yOff: number, color: number, samples = 420) {
+function makeAsphaltTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#3a3f44';
+  ctx.fillRect(0, 0, 256, 256);
+  const r = mulberry32(42);
+  for (let i = 0; i < 5000; i++) {
+    const g = 50 + Math.floor(r() * 42);
+    ctx.fillStyle = `rgba(${g},${g + 3},${g + 6},${0.25 + r() * 0.4})`;
+    ctx.fillRect(r() * 256, r() * 256, 1.5, 1.5);
+  }
+  ctx.strokeStyle = 'rgba(20,22,25,0.5)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < 7; i++) {
+    ctx.beginPath();
+    let x = r() * 256, y = r() * 256;
+    ctx.moveTo(x, y);
+    for (let j = 0; j < 5; j++) { x += (r() - 0.5) * 34; y += (r() - 0.5) * 34; ctx.lineTo(x, y); }
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const asphaltTexture = makeAsphaltTexture();
+
+function makeRibbon(centerOff: number, width: number, yOff: number, color: number, map?: THREE.Texture, samples = 420) {
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
   for (let i = 0; i < samples; i++) {
     const s = sampleAtDist((i / (samples - 1)) * ROUTE_LEN);
+    const v = (i / (samples - 1)) * ROUTE_LEN / 8;
     for (const side of [-1, 1]) {
       const off = centerOff + side * (width / 2);
       positions.push(
@@ -149,6 +248,7 @@ function makeRibbon(centerOff: number, width: number, yOff: number, color: numbe
         s.p.y + yOff,
         s.p.z + s.right.z * off,
       );
+      uvs.push(side < 0 ? 0 : 1, v);
     }
   }
   for (let i = 0; i < samples - 1; i++) {
@@ -157,11 +257,14 @@ function makeRibbon(centerOff: number, width: number, yOff: number, color: numbe
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+  const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 1, map }));
+  mesh.name = 'road';
+  return mesh;
 }
-scene.add(makeRibbon(0, 7.2, 0.06, 0x3a3f44));
+scene.add(makeRibbon(0, 7.2, 0.06, 0xffffff, asphaltTexture));
 scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xd8dde0));
 scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
 
@@ -190,7 +293,7 @@ scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
   coneGeo.translate(0, 2.4, 0);
   const trunkGeo = new THREE.CylinderGeometry(0.14, 0.18, 1.2, 6);
   trunkGeo.translate(0, 0.6, 0);
-  const cones = new THREE.InstancedMesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0x3f5c40, roughness: 1 }), 170);
+  const cones = new THREE.InstancedMesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), 170);
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 170);
   const dummy = new THREE.Object3D();
   for (let i = 0; i < 170; i++) {
@@ -206,26 +309,128 @@ scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
     cones.setMatrixAt(i, dummy.matrix);
     trunks.setMatrixAt(i, dummy.matrix);
   }
+  const treeColor = new THREE.Color();
+  for (let i = 0; i < 170; i++) {
+    cones.setColorAt(i, treeColor.setHSL(0.29 + rand() * 0.04, 0.3, 0.22 + rand() * 0.13));
+  }
+  if (cones.instanceColor) cones.instanceColor.needsUpdate = true;
   scene.add(cones, trunks);
 }
 
-// ---------- 成都老小区（出发段建筑） ----------
+// 远山（雪山）
 {
-  const palette = [0x8b8d90, 0x9a8d7c, 0x7d8590, 0xa39a8b, 0x84898a];
-  for (let i = 0; i < 14; i++) {
-    const u = (i + 0.5) / 320;
+  const mr = mulberry32(777);
+  const mats = [0x5d7186, 0x516478, 0x687b8c].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }),
+  );
+  const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, flatShading: true });
+  for (let i = 0; i < 44; i++) {
+    const u = THREE.MathUtils.clamp(0.5 + (i / 44) * 0.46 + (mr() - 0.5) * 0.02, 0, 1);
+    const sm = sampleAtDist(u * ROUTE_LEN);
+    const side = i % 2 === 0 ? -1 : 1;
+    const off = side * (150 + mr() * 170);
+    const h = 55 + mr() * 110;
+    const radius = h * (0.9 + mr() * 0.5);
+    const gy = heightAt(u, off);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, h, 7), mats[i % 3]);
+    cone.position.set(sm.p.x + sm.right.x * off, gy + h / 2 - 6, sm.p.z + sm.right.z * off);
+    cone.rotation.y = mr() * Math.PI;
+    scene.add(cone);
+    if (u > 0.72) {
+      const capH = h * 0.34;
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.27, capH, 7), snowMat);
+      cap.position.set(cone.position.x, gy + h - capH / 2 - 6, cone.position.z);
+      cap.rotation.y = cone.rotation.y;
+      scene.add(cap);
+    }
+  }
+}
+
+// ---------- 成都老小区（出发段建筑） ----------
+function makeFacadeTexture(base: number): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128; c.height = 256;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = `#${base.toString(16).padStart(6, '0')}`;
+  ctx.fillRect(0, 0, 128, 256);
+  const r = mulberry32(base);
+  for (let i = 0; i < 900; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${r() * 0.08})`;
+    ctx.fillRect(r() * 128, r() * 256, 2, 2);
+  }
+  for (let row = 0; row < 6; row++) {
+    for (let colI = 0; colI < 3; colI++) {
+      const lit = r() < 0.1;
+      ctx.fillStyle = lit ? 'rgba(255,176,102,0.85)' : 'rgba(24,30,38,0.92)';
+      ctx.fillRect(14 + colI * 38, 16 + row * 40, 24, 28);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+{
+  const facades = [0x8b8d90, 0x9a8d7c, 0x7d8590].map((b) => makeFacadeTexture(b));
+  // 真实路况：成都郊区段只有退距很大的低层自建房，路边是农田与绿化，不是贴路高楼
+  for (let i = 0; i < 9; i++) {
+    const u = 0.004 + i * 0.0075 + (rand() - 0.5) * 0.002;
     const s = sampleAtDist(u * ROUTE_LEN);
     const side = i % 2 === 0 ? -1 : 1;
-    const off = side * (10 + rand() * 4);
-    const h = 6 + rand() * 8;
+    const off = side * (19 + rand() * 9);
+    const h = 3.2 + rand() * 3.4;
     const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(7, h, 6),
-      new THREE.MeshStandardMaterial({ color: palette[i % palette.length], roughness: 1 }),
+      new THREE.BoxGeometry(6 + rand() * 3, h, 5 + rand() * 2),
+      new THREE.MeshStandardMaterial({ map: facades[i % facades.length], roughness: 1 }),
     );
     mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2, s.p.z + s.right.z * off);
     mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
     scene.add(mesh);
   }
+}
+
+// 沿线电线杆与护栏（国道真实路况元素）
+{
+  const poleGeo = new THREE.CylinderGeometry(0.09, 0.13, 7.5, 7);
+  poleGeo.translate(0, 3.75, 0);
+  const armGeo = new THREE.BoxGeometry(1.7, 0.09, 0.09);
+  armGeo.translate(0, 6.9, 0);
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x6a5f4f, roughness: 1 });
+  const poleCount = 56;
+  const poles = new THREE.InstancedMesh(poleGeo, poleMat, poleCount);
+  const arms = new THREE.InstancedMesh(armGeo, poleMat, poleCount);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < poleCount; i++) {
+    const d = (i + 0.5) * (ROUTE_LEN / poleCount);
+    const sm = sampleAtDist(d);
+    const side = i % 2 === 0 ? -1 : 1;
+    const off = side * 6.4;
+    dummy.position.set(sm.p.x + sm.right.x * off, sm.p.y - 0.2, sm.p.z + sm.right.z * off);
+    dummy.lookAt(dummy.position.x + sm.tangent.x, dummy.position.y, dummy.position.z + sm.tangent.z);
+    dummy.updateMatrix();
+    poles.setMatrixAt(i, dummy.matrix);
+    arms.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(poles, arms);
+  scene.add(makeRibbon(-4.05, 0.1, 0.62, 0x9aa4ab));
+  scene.add(makeRibbon(4.05, 0.1, 0.62, 0x9aa4ab));
+  const postGeo = new THREE.BoxGeometry(0.12, 0.75, 0.12);
+  postGeo.translate(0, 0.37, 0);
+  const postCount = 200;
+  const posts = new THREE.InstancedMesh(
+    postGeo,
+    new THREE.MeshStandardMaterial({ color: 0x8b959c, roughness: 0.7, metalness: 0.4 }),
+    postCount,
+  );
+  for (let i = 0; i < postCount; i++) {
+    const d = (i / postCount) * ROUTE_LEN;
+    const sm = sampleAtDist(d);
+    const side = i % 2 === 0 ? -1 : 1;
+    dummy.position.set(sm.p.x + sm.right.x * side * 4.05, sm.p.y, sm.p.z + sm.right.z * side * 4.05);
+    dummy.rotation.set(0, Math.atan2(sm.tangent.x, sm.tangent.z), 0);
+    dummy.updateMatrix();
+    posts.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(posts);
 }
 
 // ---------- 摩托车 ----------
@@ -270,6 +475,11 @@ function buildBike(): BikeBuild {
   const topBox = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.4), boxMat);
   topBox.position.set(0, 0.88, -0.8);
   g.add(topBox);
+  const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
+  lamp.position.set(0, 0.8, 0.87);
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), new THREE.MeshBasicMaterial({ color: 0xff5544 }));
+  tail.position.set(0, 0.74, -1.01);
+  g.add(lamp, tail);
 
   const rider = new THREE.Group();
   const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.9 });
@@ -297,6 +507,10 @@ function buildBike(): BikeBuild {
 }
 const heroBike = buildBike();
 scene.add(heroBike.group);
+const headlight = new THREE.SpotLight(0xffe6b0, 26, 70, 0.55, 0.6, 1.2);
+headlight.position.set(0, 0.82, 0.75);
+headlight.target.position.set(0, 0.1, 9);
+heroBike.group.add(headlight, headlight.target);
 
 // ---------- 人物（灰盒） ----------
 function makeFigure(bodyColor: number, withPack = false): THREE.Group {
@@ -473,6 +687,7 @@ const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
   river.rotation.x = -Math.PI / 2;
   river.rotation.z = Math.atan2(sm.tangent.x, sm.tangent.z);
   river.position.set(sm.p.x, sm.p.y - 9, sm.p.z);
+  river.name = 'road';
   scene.add(river);
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0x6e6e6e, roughness: 1 });
   for (const along of [-20, -7, 7, 20]) {
@@ -533,6 +748,39 @@ for (let i = 0; i < 3; i++) {
     flag.position.copy(pos);
     flag.rotation.y = Math.atan2(end.tangent.x, end.tangent.z);
     scene.add(flag);
+  }
+}
+
+// 云层（柔边精灵，缓慢漂移）
+const clouds: THREE.Sprite[] = [];
+{
+  const cc = document.createElement('canvas');
+  cc.width = 256; cc.height = 128;
+  const ctx = cc.getContext('2d')!;
+  const cr = mulberry32(99);
+  for (let i = 0; i < 26; i++) {
+    const x = 30 + cr() * 196, y = 44 + cr() * 44, rad = 18 + cr() * 30;
+    const grad = ctx.createRadialGradient(x, y, 0, x, y, rad);
+    grad.addColorStop(0, 'rgba(255,255,255,0.55)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(x, y, rad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const ctex = new THREE.CanvasTexture(cc);
+  ctex.colorSpace = THREE.SRGBColorSpace;
+  const cr2 = mulberry32(1234);
+  for (let i = 0; i < 22; i++) {
+    const u = cr2();
+    const sm = sampleAtDist(u * ROUTE_LEN);
+    const off = (cr2() - 0.5) * 520;
+    const mat = new THREE.SpriteMaterial({ map: ctex, transparent: true, opacity: 0.35 + cr2() * 0.3, depthWrite: false });
+    const sp = new THREE.Sprite(mat);
+    sp.position.set(sm.p.x + sm.right.x * off, sm.p.y + 95 + cr2() * 80, sm.p.z + sm.right.z * off);
+    sp.scale.set(90 + cr2() * 90, 26 + cr2() * 20, 1);
+    scene.add(sp);
+    clouds.push(sp);
   }
 }
 
@@ -918,24 +1166,54 @@ function updateHud() {
   progressBarEl.style.width = `${(sDist / ROUTE_LEN) * 100}%`;
 }
 
+const SKY_STOPS = [
+  { top: new THREE.Color(0x7490ad), horizon: new THREE.Color(0xe3cda6), bottom: new THREE.Color(0x8b9aa5) },
+  { top: new THREE.Color(0x6f9fc4), horizon: new THREE.Color(0xd4e2e6), bottom: new THREE.Color(0x9db3a8) },
+  { top: new THREE.Color(0x54648c), horizon: new THREE.Color(0xf6a55c), bottom: new THREE.Color(0x8a7a68) },
+];
+const SUN_DAY = new THREE.Color(0xffe3b3);
+const SUN_SET = new THREE.Color(0xff9a55);
 function updateSky() {
   const t = sDist / ROUTE_LEN;
-  if (t < 0.5) skyColor.lerpColors(dawnSky, daySky, t / 0.5);
-  else skyColor.lerpColors(daySky, sunsetSky, smoothstep(0.82, 1, t));
-  (scene.background as THREE.Color).copy(skyColor);
-  (scene.fog as THREE.FogExp2).color.copy(skyColor);
+  const sunset = smoothstep(0.82, 1, t);
+  let top: THREE.Color, horizon: THREE.Color, bottom: THREE.Color;
+  if (t < 0.5) {
+    const k = t / 0.5;
+    top = SKY_STOPS[0].top.clone().lerp(SKY_STOPS[1].top, k);
+    horizon = SKY_STOPS[0].horizon.clone().lerp(SKY_STOPS[1].horizon, k);
+    bottom = SKY_STOPS[0].bottom.clone().lerp(SKY_STOPS[1].bottom, k);
+  } else {
+    top = SKY_STOPS[1].top.clone().lerp(SKY_STOPS[2].top, sunset);
+    horizon = SKY_STOPS[1].horizon.clone().lerp(SKY_STOPS[2].horizon, sunset);
+    bottom = SKY_STOPS[1].bottom.clone().lerp(SKY_STOPS[2].bottom, sunset);
+  }
+  skyUniforms.topColor.value.copy(top);
+  skyUniforms.horizonColor.value.copy(horizon);
+  skyUniforms.bottomColor.value.copy(bottom);
+  (scene.background as THREE.Color).copy(horizon);
+  (scene.fog as THREE.FogExp2).color.copy(horizon);
   const climb = smoothstep(innZone.s + 120, ROUTE_LEN - 350, sDist);
   let density = 0.0015 + climb * 0.0028 + (rushed ? climb * 0.0015 : 0);
   if (t > 0.965) density = 0.002;
   (scene.fog as THREE.FogExp2).density = density;
-  sun.intensity = 1.7 - smoothstep(0.85, 1, t) * 0.5;
-  sun.color.lerpColors(new THREE.Color(0xffe3b3), new THREE.Color(0xff9a55), smoothstep(0.85, 1, t));
+  sun.intensity = 1.55 - smoothstep(0.85, 1, t) * 0.45;
+  sun.color.lerpColors(SUN_DAY, SUN_SET, smoothstep(0.85, 1, t));
+  headlight.intensity = 16 + sunset * 26;
 }
 
+const sunOffset = new THREE.Vector3(45, 80, 30);
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   perfNow += dt;
+  skyMesh.position.copy(camera.position);
+  const focus = mode === 'walk' || mode === 'dialogue' ? playerFigure.position : heroBike.group.position;
+  sun.position.copy(focus).add(sunOffset);
+  sun.target.position.copy(focus);
+  for (const cl of clouds) {
+    cl.position.x += dt * 1.1;
+    if (cl.position.x > 420) cl.position.x = -420;
+  }
 
   // 标记环脉冲
   for (const zone of zones) {
@@ -980,6 +1258,16 @@ document.querySelectorAll<HTMLElement>('.marker').forEach((m) => {
   const zone = zones.find((z) => z.id === id);
   const frac = id === 'summit' ? 0.98 : zone ? zone.s / ROUTE_LEN : 0;
   m.style.left = `${frac * 100}%`;
+});
+
+// 阴影总开关（地形/路面/天空只接收不投射）
+scene.traverse((o) => {
+  const m = o as THREE.Mesh;
+  if (m.isMesh) {
+    const noCast = m.name === 'terrain' || m.name === 'road' || m.name === 'sky';
+    m.castShadow = !noCast;
+    m.receiveShadow = true;
+  }
 });
 
 // 初始机位

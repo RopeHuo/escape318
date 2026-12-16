@@ -294,6 +294,52 @@ const rand = mulberry32(20261216);
   scene.add(terrainMesh);
 }
 
+// 远景裙边：从地形带边缘向外缓降到远方，消除天际线的平顶切口
+{
+  const rowsS = 90;
+  const offsS = [-900, -430, -240, 240, 430, 900];
+  const posS: number[] = [];
+  const colS: number[] = [];
+  const idxS: number[] = [];
+  const skirtGrass = new THREE.Color(0x5d7050);
+  const skirtRock = new THREE.Color(0x76706a);
+  const skirtSnow = new THREE.Color(0xdfe5e8);
+  const tmpS = new THREE.Color();
+  for (let i = 0; i < rowsS; i++) {
+    const u = i / (rowsS - 1);
+    const sm = sampleAtDist(u * ROUTE_LEN);
+    for (const off of offsS) {
+      const ao = Math.abs(off);
+      let y: number;
+      if (ao <= 240) {
+        y = heightAt(u, off) - 3.5;
+      } else {
+        const t = (ao - 240) / 660;
+        y = sm.p.y - 4 - t * t * 46;
+      }
+      posS.push(sm.p.x + sm.right.x * off, y, sm.p.z + sm.right.z * off);
+      tmpS.lerpColors(skirtGrass, skirtRock, THREE.MathUtils.smoothstep(y, 60, 130));
+      if (u < 0.9) tmpS.lerp(skirtSnow, THREE.MathUtils.smoothstep(y, 130, 170) * 0.3);
+      colS.push(tmpS.r, tmpS.g, tmpS.b);
+    }
+  }
+  const colsS = offsS.length;
+  for (let i = 0; i < rowsS - 1; i++) {
+    for (let j = 0; j < colsS - 1; j++) {
+      const a = i * colsS + j, b = a + 1, c = a + colsS, d = c + 1;
+      idxS.push(a, b, c, b, d, c);
+    }
+  }
+  const geoS = new THREE.BufferGeometry();
+  geoS.setAttribute('position', new THREE.Float32BufferAttribute(posS, 3));
+  geoS.setAttribute('color', new THREE.Float32BufferAttribute(colS, 3));
+  geoS.setIndex(idxS);
+  geoS.computeVertexNormals();
+  const skirt = new THREE.Mesh(geoS, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  skirt.name = 'terrain';
+  scene.add(skirt);
+}
+
 // ---------- 道路 ----------
 function makeAsphaltTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -356,8 +402,8 @@ function makeRibbon(centerOff: number, width: number, yOff: number, color: numbe
 scene.add(makeRibbon(0, 7.2, 0.06, 0xffffff, asphaltTexture));
 scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xd8dde0));
 scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
-scene.add(makeRibbon(-4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
-scene.add(makeRibbon(4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
+scene.add(makeRibbon(-4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
+scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
 
 // 中线虚线
 {
@@ -463,6 +509,17 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
     (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 1, flatShading: true }),
   );
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, flatShading: true });
+  function jitterMountainGeo(geo: THREE.BufferGeometry, amt: number) {
+    const p = geo.getAttribute('position');
+    for (let vi = 0; vi < p.count; vi++) {
+      const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
+      const n = Math.sin(vx * 9.1 + vy * 5.3 + vz * 11.7) * amt + Math.sin(vy * 17.3 + vz * 7.9) * amt * 0.6;
+      const rl = Math.hypot(vx, vz) || 1;
+      p.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.4, vz + (vz / rl) * n);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
   for (let i = 0; i < 44; i++) {
     const u = THREE.MathUtils.clamp(0.44 + (i / 44) * 0.54 + (mr() - 0.5) * 0.02, 0, 1);
     // 雪峰只在两个真实观景点出没：折多山遥望贡嘎、理塘方向望格聂
@@ -476,12 +533,23 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xb5a78d, asphaltTexture));
     const radius = h * (0.85 + mr() * 0.45);
     // 基座锚定到路面高程下方——切勿用 heightAt 外推（远偏移会爆炸飘空）
     const baseY = sm.p.y - 16;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, h, 7), mats[i % 3]);
+    const cone = new THREE.Mesh(jitterMountainGeo(new THREE.ConeGeometry(radius, h, 11), radius * 0.07), mats[i % 3]);
     cone.position.set(sm.p.x + sm.right.x * off, baseY + h / 2, sm.p.z + sm.right.z * off);
     cone.rotation.y = mr() * Math.PI;
     scene.add(cone);
+    if (mr() < 0.7) {
+      const satH = h * (0.4 + mr() * 0.2);
+      const sat = new THREE.Mesh(jitterMountainGeo(new THREE.ConeGeometry(radius * 0.45, satH, 9), radius * 0.05), mats[(i + 1) % 3]);
+      sat.position.set(
+        cone.position.x + (mr() - 0.5) * radius * 1.1,
+        baseY + satH / 2,
+        cone.position.z + (mr() - 0.5) * radius * 1.1,
+      );
+      sat.rotation.y = mr() * Math.PI;
+      scene.add(sat);
+    }
     const capH = h * 0.34;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.27, capH, 7), snowMat);
+    const cap = new THREE.Mesh(jitterMountainGeo(new THREE.ConeGeometry(radius * 0.27, capH, 11), radius * 0.03), snowMat);
     cap.position.set(cone.position.x, baseY + h - capH / 2, cone.position.z);
     cap.rotation.y = cone.rotation.y;
     scene.add(cap);
@@ -641,6 +709,7 @@ function buildBike(): BikeBuild {
   const darkMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.8 });
   const metalMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.35, metalness: 0.6 });
   const boxMat = new THREE.MeshStandardMaterial({ color: 0x3d4340, roughness: 0.7 });
+  const lidMat = new THREE.MeshStandardMaterial({ color: 0x565e58, roughness: 0.65 });
 
   const wheels: THREE.Group[] = [];
   for (const z of [0.78, -0.72]) {
@@ -674,6 +743,8 @@ function buildBike(): BikeBuild {
   tankBag.position.set(0, 0.99, 0.18);
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.6), darkMat);
   seat.position.set(0, 0.8, -0.42);
+  const pillion = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.3), new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.9 }));
+  pillion.position.set(0, 0.88, -0.55);
   const engine = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.3, 0.52), new THREE.MeshStandardMaterial({ color: 0x3a3f42, roughness: 0.45, metalness: 0.55 }));
   engine.position.set(0, 0.38, 0.05);
   const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.85, 8), metalMat);
@@ -695,7 +766,7 @@ function buildBike(): BikeBuild {
   const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.62, 8), metalMat);
   bar.rotation.z = Math.PI / 2;
   bar.position.set(0, 1.04, 0.6);
-  g.add(body, tank, tankBag, seat, engine, exhaust, muffler, fork, frontFender, bar);
+  g.add(body, tank, tankBag, seat, pillion, engine, exhaust, muffler, fork, frontFender, bar);
   // 侧整流罩 / 水箱 / 发动机下护板 / 左侧摇臂与链条 / 后挡泥板与牌照
   for (const sx of [-1, 1]) {
     const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.55), bodyMat);
@@ -724,16 +795,20 @@ function buildBike(): BikeBuild {
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.13, 8), darkMat);
     grip.rotation.z = Math.PI / 2;
     grip.position.set(sx * 0.3, 1.04, 0.6);
-    g.add(grip);
+    const indicatorF = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8c3a }));
+    indicatorF.position.set(sx * 0.38, 1.02, 0.68);
+    g.add(grip, indicatorF);
   }
   for (const sx of [-1, 1]) {
     const pannier = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.34, 0.5), boxMat);
     pannier.position.set(sx * 0.34, 0.55, -0.62);
-    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.06, 0.52), boxMat);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.06, 0.52), lidMat);
     lid.position.set(sx * 0.34, 0.74, -0.62);
     const rearStrip = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.02), new THREE.MeshBasicMaterial({ color: 0xd8dcda }));
     rearStrip.position.set(sx * 0.34, 0.56, -0.89);
-    g.add(pannier, lid, rearStrip);
+    const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8c3a }));
+    indicator.position.set(sx * 0.44, 0.72, -0.95);
+    g.add(pannier, lid, rearStrip, indicator);
     for (const lz of [-0.78, -0.46]) {
       const latch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.06), metalMat);
       latch.position.set(sx * 0.45, 0.68, lz);
@@ -749,7 +824,7 @@ function buildBike(): BikeBuild {
   }
   const topBox = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.4), boxMat);
   topBox.position.set(0, 0.88, -0.8);
-  const topLid = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.42), boxMat);
+  const topLid = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.42), lidMat);
   topLid.position.set(0, 1.03, -0.8);
   g.add(topBox, topLid);
   const windshield = new THREE.Mesh(
@@ -768,7 +843,7 @@ function buildBike(): BikeBuild {
   const rider = new THREE.Group();
   const jacketMat = new THREE.MeshStandardMaterial({ color: 0x2e3236, roughness: 0.85 });
   const jacketLight = new THREE.MeshStandardMaterial({ color: 0x3d4348, roughness: 0.85 });
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x3a3f38, roughness: 0.95 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x474d42, roughness: 0.95 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b48f, roughness: 0.8 });
   const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.42, 4, 12), jacketMat);
   torso.position.set(0, 1.18, -0.05);
@@ -793,12 +868,15 @@ function buildBike(): BikeBuild {
   const helmetSpoiler = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.14), helmet.material as THREE.MeshStandardMaterial);
   helmetSpoiler.position.set(0, 1.7, -0.17);
   helmetSpoiler.rotation.x = 0.45;
-  rider.add(torso, hips, head, helmet, visor, backPanel, reflector, helmetSpoiler);
+  const helmetStripe = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.02, 0.3), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.4 }));
+  helmetStripe.position.set(0, 1.775, -0.01);
+  helmetStripe.rotation.x = 0.35;
+  rider.add(torso, hips, head, helmet, visor, backPanel, reflector, helmetSpoiler, helmetStripe);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1, 0.8, 1);
     shoulder.position.set(sx * 0.24, 1.4, 0.02);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), jacketMat);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.4, 4, 10), jacketLight);
     arm.position.set(sx * 0.27, 1.18, 0.32);
     arm.rotation.x = 0.95;
     const glove = new THREE.Mesh(new THREE.SphereGeometry(0.065, 10, 8), darkMat);
@@ -930,6 +1008,19 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
       g.add(frame, pane);
     }
   }
+  // 侧墙与背墙窗（避免步行视角看到整面空白墙）
+  for (const sx of [-1, 1]) {
+    const sFrame = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.0, 0.95), woodMat);
+    sFrame.position.set(sx * (w / 2 + 0.03), h * 0.58, -d * 0.08);
+    const sPane = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.85), sx < 0 ? paneDark : paneLit);
+    sPane.position.set(sx * (w / 2 + 0.07), h * 0.58, -d * 0.08);
+    sPane.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+    g.add(sFrame, sPane);
+  }
+  const backPane = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.9), paneDark);
+  backPane.position.set(w * 0.16, h * 0.6, -d / 2 - 0.02);
+  backPane.rotation.y = Math.PI;
+  g.add(backPane);
   return g;
 }
 

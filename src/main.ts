@@ -1,0 +1,1001 @@
+import * as THREE from 'three';
+import './style.css';
+
+/* ============================================================
+   出逃 318 · 第一章灰盒原型
+   成都出发 → 雅安茶馆 → 泸定大渡河 → 康定夜宿 → 折多山垭口
+   骑行段沿样条路线，停靠段下车步行对话，抉择记录 逃避/面对/连接
+   ============================================================ */
+
+// ---------- DOM ----------
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const appEl = $<HTMLDivElement>('app');
+const speedEl = $<HTMLSpanElement>('speed');
+const altitudeEl = $<HTMLDivElement>('altitude');
+const distanceEl = $<HTMLDivElement>('distance');
+const staminaFill = $<HTMLElement>('stamina-fill');
+const bikeFill = $<HTMLElement>('bike-fill');
+const tagEscapeEl = $<HTMLElement>('tag-escape');
+const tagFaceEl = $<HTMLElement>('tag-face');
+const tagConnectEl = $<HTMLElement>('tag-connect');
+const progressBarEl = $<HTMLElement>('progress-bar');
+const objectiveEl = $<HTMLElement>('objective');
+const promptEl = $<HTMLElement>('prompt');
+const flashEl = $<HTMLElement>('flash');
+const dialogueEl = $<HTMLElement>('dialogue');
+const dialogueNameEl = $<HTMLElement>('dialogue-name');
+const dialogueTextEl = $<HTMLElement>('dialogue-text');
+const dialogueChoicesEl = $<HTMLElement>('dialogue-choices');
+const dialogueHintEl = $<HTMLElement>('dialogue-hint');
+const endpanelEl = $<HTMLElement>('endpanel');
+const endTextEl = $<HTMLElement>('end-text');
+const endChoicesEl = $<HTMLElement>('end-choices');
+const endStatsEl = $<HTMLElement>('end-stats');
+const endActionsEl = $<HTMLElement>('end-actions');
+
+// ---------- 渲染器 / 场景 ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+appEl.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8fa6b8);
+scene.fog = new THREE.FogExp2(0x8fa6b8, 0.0016);
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 3000);
+
+const hemi = new THREE.HemisphereLight(0xbfd4e6, 0x4b5548, 0.95);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe3b3, 1.7);
+sun.position.set(80, 160, 60);
+sun.target.position.set(0, 0, -1400);
+scene.add(sun, sun.target);
+
+// ---------- 路线（成都 → 折多山，压缩呈现） ----------
+const curve = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, 0, 0),
+  new THREE.Vector3(0, 0, -120),
+  new THREE.Vector3(30, 0, -260),
+  new THREE.Vector3(-20, 2, -420),
+  new THREE.Vector3(0, 4, -560),
+  new THREE.Vector3(-40, 6, -720),
+  new THREE.Vector3(10, 8, -880),
+  new THREE.Vector3(50, 10, -1040),
+  new THREE.Vector3(0, 12, -1200),
+  new THREE.Vector3(-30, 16, -1360),
+  new THREE.Vector3(20, 22, -1520),
+  new THREE.Vector3(0, 30, -1680),
+  new THREE.Vector3(-50, 45, -1840),
+  new THREE.Vector3(0, 70, -2000),
+  new THREE.Vector3(40, 95, -2160),
+  new THREE.Vector3(0, 120, -2320),
+  new THREE.Vector3(0, 150, -2480),
+  new THREE.Vector3(10, 158, -2600),
+]);
+const ROUTE_LEN = curve.getLength();
+
+const UP = new THREE.Vector3(0, 1, 0);
+interface Sample { p: THREE.Vector3; tangent: THREE.Vector3; right: THREE.Vector3; u: number }
+function sampleAtDist(d: number): Sample {
+  const u = THREE.MathUtils.clamp(d / ROUTE_LEN, 0, 1);
+  const p = curve.getPointAt(u, new THREE.Vector3());
+  const tangent = curve.getTangentAt(u, new THREE.Vector3());
+  const right = new THREE.Vector3().crossVectors(tangent, UP).normalize();
+  return { p, tangent, right, u };
+}
+const _tmpV = new THREE.Vector3();
+function heightAt(u: number, off: number): number {
+  const baseY = curve.getPointAt(u, _tmpV).y;
+  const a = Math.abs(off);
+  let y = baseY - 1.0;
+  if (a > 12) {
+    const t = (a - 12) / 128;
+    y += t * t * (16 + 10 * Math.sin(u * 150 + off * 0.11)) + Math.sin(u * 330 + off * 0.9) * 1.2 * t;
+  } else {
+    y -= a * 0.04;
+  }
+  return y;
+}
+function mulberry32(seed: number) {
+  return function () {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const rand = mulberry32(20261216);
+
+// ---------- 地形 ----------
+{
+  const rows = 180;
+  const offsets = [-140, -60, -25, -11, 11, 25, 60, 140];
+  const cols = offsets.length;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < rows; i++) {
+    const u = i / (rows - 1);
+    const s = sampleAtDist(u * ROUTE_LEN);
+    for (const off of offsets) {
+      const x = s.p.x + s.right.x * off;
+      const z = s.p.z + s.right.z * off;
+      positions.push(x, heightAt(u, off), z);
+    }
+  }
+  for (let i = 0; i < rows - 1; i++) {
+    for (let j = 0; j < cols - 1; j++) {
+      const a = i * cols + j, b = a + 1, c = a + cols, d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x66785c, roughness: 1 })));
+}
+
+// ---------- 道路 ----------
+function makeRibbon(centerOff: number, width: number, yOff: number, color: number, samples = 420) {
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i < samples; i++) {
+    const s = sampleAtDist((i / (samples - 1)) * ROUTE_LEN);
+    for (const side of [-1, 1]) {
+      const off = centerOff + side * (width / 2);
+      positions.push(
+        s.p.x + s.right.x * off,
+        s.p.y + yOff,
+        s.p.z + s.right.z * off,
+      );
+    }
+  }
+  for (let i = 0; i < samples - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    indices.push(a, b, c, b, d, c);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 1 }));
+}
+scene.add(makeRibbon(0, 7.2, 0.06, 0x3a3f44));
+scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xd8dde0));
+scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
+
+// 中线虚线
+{
+  const dashGeo = new THREE.PlaneGeometry(0.18, 3);
+  const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e4c8 });
+  const count = 140;
+  const dashes = new THREE.InstancedMesh(dashGeo, dashMat, count);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < count; i++) {
+    const d = (i / count) * ROUTE_LEN;
+    const s = sampleAtDist(d);
+    dummy.position.set(s.p.x, s.p.y + 0.12, s.p.z);
+    dummy.lookAt(s.p.x + s.tangent.x, s.p.y + 0.12, s.p.z + s.tangent.z);
+    dummy.rotateX(-Math.PI / 2);
+    dummy.updateMatrix();
+    dashes.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(dashes);
+}
+
+// ---------- 树木（成都平原段的灰盒点缀） ----------
+{
+  const coneGeo = new THREE.ConeGeometry(1.4, 3.4, 7);
+  coneGeo.translate(0, 2.4, 0);
+  const trunkGeo = new THREE.CylinderGeometry(0.14, 0.18, 1.2, 6);
+  trunkGeo.translate(0, 0.6, 0);
+  const cones = new THREE.InstancedMesh(coneGeo, new THREE.MeshStandardMaterial({ color: 0x3f5c40, roughness: 1 }), 170);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 170);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 170; i++) {
+    const u = rand();
+    const side = rand() < 0.5 ? -1 : 1;
+    const off = side * (9 + rand() * 45);
+    const s = sampleAtDist(u * ROUTE_LEN);
+    dummy.position.set(s.p.x + s.right.x * off, heightAt(u, off), s.p.z + s.right.z * off);
+    dummy.rotation.set(0, rand() * Math.PI * 2, 0);
+    const sc = 0.8 + rand() * 0.9;
+    dummy.scale.set(sc, sc, sc);
+    dummy.updateMatrix();
+    cones.setMatrixAt(i, dummy.matrix);
+    trunks.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(cones, trunks);
+}
+
+// ---------- 成都老小区（出发段建筑） ----------
+{
+  const palette = [0x8b8d90, 0x9a8d7c, 0x7d8590, 0xa39a8b, 0x84898a];
+  for (let i = 0; i < 14; i++) {
+    const u = (i + 0.5) / 320;
+    const s = sampleAtDist(u * ROUTE_LEN);
+    const side = i % 2 === 0 ? -1 : 1;
+    const off = side * (10 + rand() * 4);
+    const h = 6 + rand() * 8;
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(7, h, 6),
+      new THREE.MeshStandardMaterial({ color: palette[i % palette.length], roughness: 1 }),
+    );
+    mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2, s.p.z + s.right.z * off);
+    mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+    scene.add(mesh);
+  }
+}
+
+// ---------- 摩托车 ----------
+interface BikeBuild { group: THREE.Group; rider: THREE.Group; wheels: THREE.Group[] }
+function buildBike(): BikeBuild {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x46523f, roughness: 0.55, metalness: 0.15 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x22252a, roughness: 0.8 });
+  const metalMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c4, roughness: 0.35, metalness: 0.6 });
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0x2f3532, roughness: 0.7 });
+
+  const wheels: THREE.Group[] = [];
+  for (const z of [0.78, -0.72]) {
+    const wg = new THREE.Group();
+    const tire = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.14, 18), darkMat);
+    tire.rotation.z = Math.PI / 2;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.17, 12), metalMat);
+    hub.rotation.z = Math.PI / 2;
+    wg.add(tire, hub);
+    wg.position.set(0, 0.34, z);
+    g.add(wg);
+    wheels.push(wg);
+  }
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 1.5), bodyMat);
+  body.position.set(0, 0.62, -0.05);
+  const tank = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.3, 0.6), bodyMat);
+  tank.position.set(0, 0.84, 0.25);
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.12, 0.55), darkMat);
+  seat.position.set(0, 0.8, -0.42);
+  const fork = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.85, 0.08), metalMat);
+  fork.position.set(0, 0.55, 0.72);
+  fork.rotation.x = 0.3;
+  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 8), metalMat);
+  bar.rotation.z = Math.PI / 2;
+  bar.position.set(0, 1.04, 0.6);
+  g.add(body, tank, seat, fork, bar);
+  for (const sx of [-1, 1]) {
+    const pannier = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.34, 0.5), boxMat);
+    pannier.position.set(sx * 0.34, 0.55, -0.62);
+    g.add(pannier);
+  }
+  const topBox = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.26, 0.4), boxMat);
+  topBox.position.set(0, 0.88, -0.8);
+  g.add(topBox);
+
+  const rider = new THREE.Group();
+  const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1c1e20, roughness: 0.9 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b48f, roughness: 0.8 });
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.62, 0.26), jacketMat);
+  torso.position.set(0, 1.14, -0.08);
+  torso.rotation.x = 0.28;
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), skinMat);
+  head.position.set(0, 1.54, 0.02);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 12), new THREE.MeshStandardMaterial({ color: 0x232629, roughness: 0.4 }));
+  helmet.position.set(0, 1.57, -0.01);
+  helmet.scale.set(1, 0.82, 1.05);
+  rider.add(torso, head, helmet);
+  for (const sx of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.52, 0.11), jacketMat);
+    arm.position.set(sx * 0.27, 1.08, 0.3);
+    arm.rotation.x = 0.95;
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.58, 0.13), jacketMat);
+    leg.position.set(sx * 0.24, 0.62, -0.08);
+    leg.rotation.x = 1.15;
+    rider.add(arm, leg);
+  }
+  g.add(rider);
+  return { group: g, rider, wheels };
+}
+const heroBike = buildBike();
+scene.add(heroBike.group);
+
+// ---------- 人物（灰盒） ----------
+function makeFigure(bodyColor: number, withPack = false): THREE.Group {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.3, 0.85, 4, 10),
+    new THREE.MeshStandardMaterial({ color: bodyColor, roughness: 0.9 }),
+  );
+  body.position.y = 0.95;
+  const head = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 14, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd9b48f, roughness: 0.8 }),
+  );
+  head.position.y = 1.82;
+  g.add(body, head);
+  if (withPack) {
+    const pack = new THREE.Mesh(
+      new THREE.BoxGeometry(0.42, 0.55, 0.22),
+      new THREE.MeshStandardMaterial({ color: 0x5c4a33, roughness: 1 }),
+    );
+    pack.position.set(0, 1.15, -0.34);
+    g.add(pack);
+  }
+  return g;
+}
+const playerFigure = makeFigure(0x1c1e20, true);
+playerFigure.visible = false;
+scene.add(playerFigure);
+
+// ---------- 建筑 ----------
+function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: number, windows = false): THREE.Group {
+  const g = new THREE.Group();
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: wall, roughness: 1 }));
+  walls.position.y = h / 2;
+  g.add(walls);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(Math.max(w, d) * 0.78, 1.8, 4), new THREE.MeshStandardMaterial({ color: roofColor, roughness: 1 }));
+  roof.position.y = h + 0.9;
+  roof.rotation.y = Math.PI / 4;
+  roof.scale.z = d / w;
+  g.add(roof);
+  if (windows) {
+    const winMat = new THREE.MeshBasicMaterial({ color: 0xffb45c });
+    for (let fy = 0; fy < 2; fy++) {
+      for (let fx = -1; fx <= 1; fx++) {
+        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.1), winMat);
+        win.position.set(fx * (w / 3.2), 1.6 + fy * 2.1, d / 2 + 0.02);
+        g.add(win);
+      }
+    }
+  }
+  return g;
+}
+
+// ---------- 对话与抉择数据 ----------
+type TagKey = 'escape' | 'face' | 'connect';
+interface ChoiceDef {
+  label: string; tag?: TagKey; stamina?: number; bike?: number;
+  reply: string[]; next?: EncounterDef;
+}
+interface EncounterDef { id: string; name: string; lines: string[]; choices: ChoiceDef[] }
+
+const phoneEncounter: EncounterDef = {
+  id: 'phone',
+  name: '手机 · 未读消息',
+  lines: [
+    '（爬升的山道上，信号格忽然跳出来一格。屏幕亮起。）',
+    '妈：「天冷了，山上更冷。到了给我打个电话。」',
+  ],
+  choices: [
+    { label: '回一个字：好', tag: 'face', reply: ['（你盯着输入框看了很久，打出三个字：我很好。）'] },
+    { label: '按灭屏幕，不读了', tag: 'escape', reply: ['（屏幕暗下去。山道还长，风还冷。）'] },
+  ],
+};
+
+const ENCOUNTERS: Record<string, EncounterDef> = {
+  teahouse: {
+    id: 'teahouse',
+    name: '雅安 · 茶馆老板',
+    lines: ['雨刚停，坐下喝口热茶，盖碗茶不收钱。', '后生，看你这一身行头……去哪啊？'],
+    choices: [
+      { label: '「去拉萨。」', tag: 'face', reply: ['「哦……那地方远咧。山上冷，茶不够我再给你续。」'] },
+      { label: '「随便走走。」', tag: 'escape', reply: ['「呵，茶要趁热，路也要趁热。年轻人，慢慢走吧。」'] },
+    ],
+  },
+  bridge: {
+    id: 'bridge',
+    name: '泸定 · 女骑手',
+    lines: ['「链条断了……我这车，唉。」', '「后生，你会修不？耽误你一会儿。」'],
+    choices: [
+      { label: '停下来搭把手（耗体力 +连接）', tag: 'connect', stamina: -12, bike: 4, reply: ['「谢谢你啊。高原上，停下来的人最难得。」'] },
+      { label: '「赶路要紧，慢点骑。」', tag: 'escape', reply: ['「行吧。山里天黑得快，你自己当心。」'] },
+    ],
+  },
+  inn: {
+    id: 'inn',
+    name: '康定 · 旅馆老板娘',
+    lines: ['「看你脸色不好，高原反应吧？」', '「今晚住下。明早天亮，再上折多山。」'],
+    choices: [
+      { label: '住下，明早再走（+体力）', stamina: 28, reply: ['「热水在暖壶里。头疼就别硬撑，命比路金贵。」'], next: phoneEncounter },
+      { label: '连夜赶路（-体力 +逃避）', tag: 'escape', stamina: -18, reply: ['「年轻人……山上云大，你自己当心吧。」'], next: phoneEncounter },
+    ],
+  },
+};
+
+// ---------- 停靠点 ----------
+interface Zone {
+  id: string; name: string; s: number; u: number;
+  samplePos: THREE.Vector3; right: THREE.Vector3;
+  npcPos: THREE.Vector3; npcGroup: THREE.Group; ring: THREE.Mesh;
+  status: 'todo' | 'done';
+}
+const zones: Zone[] = [];
+function addZone(id: string, name: string, sDist: number, npcColor: number, lateralNpc: number) {
+  const sm = sampleAtDist(sDist);
+  const npcPos = sm.p.clone().addScaledVector(sm.right, lateralNpc);
+  npcPos.y = heightAt(sm.u, lateralNpc);
+  const npc = makeFigure(npcColor);
+  npc.position.copy(npcPos);
+  npc.lookAt(sm.p.x, npcPos.y, sm.p.z);
+  scene.add(npc);
+  const ring = new THREE.Mesh(
+    new THREE.TorusGeometry(1.15, 0.07, 8, 32),
+    new THREE.MeshBasicMaterial({ color: 0xffb45c, transparent: true, opacity: 0.85 }),
+  );
+  ring.rotation.x = Math.PI / 2;
+  ring.position.set(npcPos.x, npcPos.y + 0.18, npcPos.z);
+  scene.add(ring);
+  // 路边琥珀灯：远处就能看到停靠点
+  const beaconPos = sm.p.clone().addScaledVector(sm.right, 5.2);
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.06, 0.06, 4.4, 8),
+    new THREE.MeshStandardMaterial({ color: 0x555b60, roughness: 0.8 }),
+  );
+  pole.position.set(beaconPos.x, sm.p.y + 2.2, beaconPos.z);
+  const lamp = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 10, 8),
+    new THREE.MeshBasicMaterial({ color: 0xffb45c }),
+  );
+  lamp.position.set(beaconPos.x, sm.p.y + 4.5, beaconPos.z);
+  scene.add(pole, lamp);
+  const zone: Zone = { id, name, s: sDist, u: sm.u, samplePos: sm.p.clone(), right: sm.right.clone(), npcPos, npcGroup: npc, ring, status: 'todo' };
+  zones.push(zone);
+  return zone;
+}
+
+const teahouseZone = addZone('teahouse', '雅安茶馆', 680, 0x6b6f66, 8.5);
+const bridgeZone = addZone('bridge', '泸定大渡河', 1320, 0x8a3b34, 5.4);
+const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
+
+// 茶馆 / 旅馆建筑
+{
+  const t = teahouseZone;
+  const b = makeBuilding(7, 3, 5, 0x8a7a63, 0x4a4d4f);
+  const gy = heightAt(t.u, 12.5);
+  b.position.set(t.samplePos.x + t.right.x * 12.5, gy, t.samplePos.z + t.right.z * 12.5);
+  b.lookAt(t.samplePos.x, gy, t.samplePos.z);
+  scene.add(b);
+
+  const inn = innZone;
+  const ib = makeBuilding(9, 5.5, 6, 0x9a8d78, 0x45484a, true);
+  const igy = heightAt(inn.u, 13.5);
+  ib.position.set(inn.samplePos.x + inn.right.x * 13.5, igy, inn.samplePos.z + inn.right.z * 13.5);
+  ib.lookAt(inn.samplePos.x, igy, inn.samplePos.z);
+  scene.add(ib);
+}
+
+// 大渡河与桥
+{
+  const sm = sampleAtDist(bridgeZone.s);
+  const river = new THREE.Mesh(
+    new THREE.PlaneGeometry(170, 42),
+    new THREE.MeshStandardMaterial({ color: 0x2e7f8c, roughness: 0.35 }),
+  );
+  river.rotation.x = -Math.PI / 2;
+  river.rotation.z = Math.atan2(sm.tangent.x, sm.tangent.z);
+  river.position.set(sm.p.x, sm.p.y - 9, sm.p.z);
+  scene.add(river);
+  const pillarMat = new THREE.MeshStandardMaterial({ color: 0x6e6e6e, roughness: 1 });
+  for (const along of [-20, -7, 7, 20]) {
+    const ps = sampleAtDist(bridgeZone.s + along);
+    const h = 9;
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, h, 1.4), pillarMat);
+    pillar.position.set(ps.p.x, ps.p.y - h / 2, ps.p.z);
+    scene.add(pillar);
+  }
+  // 女骑手的车（灰盒复用）
+  const herBike = buildBike();
+  herBike.rider.visible = false;
+  const hbPos = sm.p.clone().addScaledVector(sm.right, 4.2);
+  herBike.group.position.set(hbPos.x, sm.p.y + 0.06, hbPos.z);
+  herBike.group.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + 0.5;
+  scene.add(herBike.group);
+}
+
+// 牦牛群（爬升段动态障碍）
+interface Yak { group: THREE.Group; s: number; phase: number; lastHit: number }
+const yaks: Yak[] = [];
+for (let i = 0; i < 3; i++) {
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.0, 1.7), new THREE.MeshStandardMaterial({ color: 0x2b2320, roughness: 1 }));
+  body.position.y = 0.95;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.6, 0.6), body.material);
+  head.position.set(0, 0.8, 1.05);
+  g.add(body, head);
+  for (const [lx, lz] of [[-0.3, 0.6], [0.3, 0.6], [-0.3, -0.6], [0.3, -0.6]] as const) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.6, 0.16), body.material);
+    leg.position.set(lx, 0.3, lz);
+    g.add(leg);
+  }
+  scene.add(g);
+  yaks.push({ group: g, s: ROUTE_LEN - 320 + i * 110, phase: i * 2.1, lastHit: -99 });
+}
+
+// 垭口经幡
+{
+  const end = sampleAtDist(ROUTE_LEN - 12);
+  const p1 = end.p.clone().addScaledVector(end.right, -7); p1.y += 3.4;
+  const p2 = end.p.clone().addScaledVector(end.right, 7); p2.y += 3.4;
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b5a44, roughness: 1 });
+  for (const pp of [p1, p2]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 4.2, 8), poleMat);
+    pole.position.set(pp.x, pp.y - 2.1, pp.z);
+    scene.add(pole);
+  }
+  const flagColors = [0x3a6ea5, 0xf2f0e6, 0xc44b3f, 0x4f8f5a, 0xe8c547];
+  for (let i = 0; i < 19; i++) {
+    const t = i / 18;
+    const pos = p1.clone().lerp(p2, t);
+    pos.y -= Math.sin(Math.PI * t) * 0.9;
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(0.24, 0.32, 0.02),
+      new THREE.MeshBasicMaterial({ color: flagColors[i % flagColors.length] }),
+    );
+    flag.position.copy(pos);
+    flag.rotation.y = Math.atan2(end.tangent.x, end.tangent.z);
+    scene.add(flag);
+  }
+}
+
+// ---------- 状态 ----------
+type Mode = 'ride' | 'walk' | 'dialogue' | 'ended';
+let mode: Mode = 'ride';
+let sDist = 10;
+let speed = 0;
+let lateral = 0;
+let lean = 0;
+let steerSmooth = 0;
+let stamina = 80;
+let bikeCond = 90;
+const tags: Record<TagKey, number> = { escape: 0, face: 0, connect: 0 };
+let rushed = false;
+let currentZone: Zone | null = null;
+const walkPos = new THREE.Vector3();
+const parkPos = new THREE.Vector3();
+let yakCooldown = 0;
+let objectiveCache = '';
+
+const keys = new Set<string>();
+window.addEventListener('keydown', (e) => {
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return;
+  keys.add(e.code);
+  if (e.code === 'KeyE' || e.code === 'Space' || e.code === 'Enter') handleInteractKey();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+renderer.domElement.addEventListener('click', () => { if (mode === 'dialogue') advanceDialogue(); });
+const down = (...codes: string[]) => codes.some((c) => keys.has(c));
+
+function flash(text: string) {
+  flashEl.textContent = text;
+  flashEl.hidden = false;
+  window.clearTimeout((flash as unknown as { _t?: number })._t);
+  (flash as unknown as { _t?: number })._t = window.setTimeout(() => { flashEl.hidden = true; }, 2800);
+}
+function setObjective(text: string) {
+  if (text !== objectiveCache) { objectiveCache = text; objectiveEl.textContent = text; }
+}
+function nearestTodoZone(): Zone | undefined {
+  return zones.find((z) => z.status === 'todo');
+}
+function zoneNearPlayer(): Zone | undefined {
+  return zones.find((z) => z.status === 'todo' && Math.abs(sDist - z.s) < 60);
+}
+
+// ---------- 对话系统 ----------
+let dlgDef: EncounterDef | null = null;
+let dlgZoneId = '';
+let dlgPhase: 'lines' | 'choices' | 'reply' = 'lines';
+let dlgIdx = 0;
+let dlgReply: string[] = [];
+let dlgReplyIdx = 0;
+let dlgNext: EncounterDef | null = null;
+
+function renderDialogueLine(text: string) {
+  dialogueTextEl.textContent = text;
+  dialogueChoicesEl.innerHTML = '';
+  dialogueHintEl.hidden = false;
+}
+function showEncounter(def: EncounterDef, zoneId: string) {
+  dlgDef = def;
+  dlgZoneId = zoneId;
+  dlgPhase = 'lines';
+  dlgIdx = 0;
+  mode = 'dialogue';
+  dialogueEl.hidden = false;
+  dialogueNameEl.textContent = def.name;
+  renderDialogueLine(def.lines[0]);
+}
+function advanceDialogue() {
+  if (mode !== 'dialogue' || !dlgDef) return;
+  if (dlgPhase === 'lines') {
+    dlgIdx++;
+    if (dlgIdx < dlgDef.lines.length) renderDialogueLine(dlgDef.lines[dlgIdx]);
+    else showChoices();
+  } else if (dlgPhase === 'reply') {
+    dlgReplyIdx++;
+    if (dlgReplyIdx < dlgReply.length) renderDialogueLine(dlgReply[dlgReplyIdx]);
+    else finishDialogue();
+  }
+}
+function showChoices() {
+  if (!dlgDef) return;
+  dlgPhase = 'choices';
+  dialogueTextEl.textContent = '……';
+  dialogueHintEl.hidden = true;
+  dialogueChoicesEl.innerHTML = '';
+  for (const choice of dlgDef.choices) {
+    const btn = document.createElement('button');
+    btn.textContent = choice.label;
+    btn.addEventListener('click', (e) => { e.stopPropagation(); pickChoice(choice); });
+    dialogueChoicesEl.appendChild(btn);
+  }
+}
+function pickChoice(choice: ChoiceDef) {
+  if (choice.tag) tags[choice.tag]++;
+  if (choice.stamina) stamina = THREE.MathUtils.clamp(stamina + choice.stamina, 0, 100);
+  if (choice.bike) bikeCond = THREE.MathUtils.clamp(bikeCond + choice.bike, 0, 100);
+  if (choice.label.includes('连夜赶路')) rushed = true;
+  dlgReply = choice.reply;
+  dlgNext = choice.next ?? null;
+  if (dlgReply.length > 0) {
+    dlgPhase = 'reply';
+    dlgReplyIdx = 0;
+    renderDialogueLine(dlgReply[0]);
+  } else {
+    finishDialogue();
+  }
+}
+function finishDialogue() {
+  dialogueEl.hidden = true;
+  const zone = zones.find((z) => z.id === dlgZoneId);
+  if (zone) zone.status = 'done';
+  if (dlgNext) {
+    const next = dlgNext;
+    dlgNext = null;
+    showEncounter(next, dlgZoneId);
+  } else {
+    mode = 'walk';
+    dlgDef = null;
+  }
+}
+
+// ---------- 模式切换 ----------
+function enterWalk(zone: Zone) {
+  currentZone = zone;
+  sDist = zone.s;
+  const sm = sampleAtDist(zone.s);
+  parkPos.copy(sm.p).addScaledVector(sm.right, 4.6);
+  parkPos.y = sm.p.y + 0.06;
+  heroBike.group.position.copy(parkPos);
+  heroBike.group.lookAt(parkPos.x + sm.tangent.x, parkPos.y, parkPos.z + sm.tangent.z);
+  heroBike.rider.visible = false;
+  walkPos.copy(parkPos).addScaledVector(sm.right, 1.6);
+  walkPos.y = heightAt(zone.u, 6.2);
+  playerFigure.position.copy(walkPos);
+  playerFigure.visible = true;
+  mode = 'walk';
+  promptEl.hidden = true;
+}
+function resumeRide() {
+  if (!currentZone) return;
+  sDist = currentZone.s;
+  lateral = 2.0;
+  speed = 0;
+  heroBike.rider.visible = true;
+  playerFigure.visible = false;
+  mode = 'ride';
+  promptEl.hidden = true;
+}
+function handleInteractKey() {
+  if (mode === 'dialogue') { advanceDialogue(); return; }
+  if (mode === 'ride') {
+    const zone = zoneNearPlayer();
+    if (zone && speed < 1.6) enterWalk(zone);
+    return;
+  }
+  if (mode === 'walk' && currentZone) {
+    const dNpc = walkPos.distanceTo(currentZone.npcPos);
+    if (dNpc < 3.8 && currentZone.status === 'todo') {
+      showEncounter(ENCOUNTERS[currentZone.id], currentZone.id);
+      return;
+    }
+    if (walkPos.distanceTo(parkPos) < 3.4) resumeRide();
+  }
+}
+
+// ---------- 结尾 ----------
+function triggerSummit() {
+  mode = 'ended';
+  speed = 0;
+  promptEl.hidden = true;
+  dialogueEl.hidden = true;
+  endpanelEl.hidden = false;
+  endTextEl.textContent =
+    '日落把云海染成玫瑰色。手机在口袋里震了一下——草稿箱里躺着一句话：「对不起，我先走了。」' +
+    '三个月没说完的话，现在只差一个动作。';
+  endChoicesEl.innerHTML = '';
+  endStatsEl.textContent = '';
+  endActionsEl.innerHTML = '';
+  const endings: { label: string; tag: TagKey; text: string }[] = [
+    { label: '删掉那条草稿', tag: 'escape', text: '你删掉了它。云海翻涌，风把经幡吹得猎猎响。有些话不用说完，路自己会接着往下走。' },
+    { label: '发送：「我很好」', tag: 'face', text: '三个字发出去了。没有秒回，也没有爆炸。山外面的生活还在，只是从今天起，你打算好好面对它。' },
+    { label: '拨给母亲', tag: 'connect', text: '电话响了两声……「妈？」对面愣了很久。「……嗯，我在曲靖呢，刚下过雨。」你笑了。4300 米的风，忽然就不冷了。' },
+  ];
+  for (const ending of endings) {
+    const btn = document.createElement('button');
+    btn.textContent = ending.label;
+    btn.addEventListener('click', () => {
+      tags[ending.tag]++;
+      endTextEl.textContent = ending.text;
+      endChoicesEl.innerHTML = '';
+      endStatsEl.textContent =
+        `旅程统计 · 逃避 ${tags.escape} / 面对 ${tags.face} / 连接 ${tags.connect} · 体力 ${Math.round(stamina)} · 车况 ${Math.round(bikeCond)} · 成都出发 ${Math.round((sDist / ROUTE_LEN) * 317)} km`;
+      const again = document.createElement('button');
+      again.textContent = '再骑一次';
+      again.addEventListener('click', () => window.location.reload());
+      endActionsEl.appendChild(again);
+    });
+    endChoicesEl.appendChild(btn);
+  }
+}
+
+// ---------- 更新 ----------
+const clock = new THREE.Clock();
+const camPos = new THREE.Vector3(0, 6, 14);
+const dawnSky = new THREE.Color(0x8fa6b8);
+const daySky = new THREE.Color(0xa9c6da);
+const sunsetSky = new THREE.Color(0xe59a63);
+const skyColor = new THREE.Color();
+const smoothstep = (a: number, b: number, x: number) => {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+function groundYAt(pos: THREE.Vector3, zone: Zone): number {
+  const dx = pos.x - zone.samplePos.x;
+  const dz = pos.z - zone.samplePos.z;
+  const lat = dx * zone.right.x + dz * zone.right.z;
+  return heightAt(zone.u, lat);
+}
+
+function updateRide(dt: number) {
+  const maxSpeed = 21 * (stamina < 25 ? 0.75 : 1) * (bikeCond < 30 ? 0.85 : 1);
+  const throttle = down('KeyW', 'ArrowUp');
+  if (throttle) speed += 6.5 * dt * (1 - speed / maxSpeed);
+  if (down('KeyS', 'ArrowDown')) speed -= 26 * dt;
+  speed -= speed * 0.18 * dt;
+  if (!throttle && !down('KeyS', 'ArrowDown')) speed -= (1.1 + speed * 0.1) * dt;
+  speed = THREE.MathUtils.clamp(speed, 0, maxSpeed);
+
+  const steerIn = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
+  lateral += steerIn * (2.8 + speed * 0.45) * dt;
+  lateral = THREE.MathUtils.clamp(lateral, -3.1, 3.1);
+  steerSmooth += (steerIn - steerSmooth) * Math.min(1, dt * 7);
+  lean += (-steerSmooth * 0.5 - lean) * Math.min(1, dt * 7);
+
+  sDist += speed * dt;
+  if (sDist >= ROUTE_LEN - 24) { triggerSummit(); return; }
+
+  const sm = sampleAtDist(sDist);
+  const pos = sm.p.clone().addScaledVector(sm.right, lateral);
+  pos.y = sm.p.y + 0.06;
+  heroBike.group.position.copy(pos);
+  heroBike.group.lookAt(pos.x + sm.tangent.x, pos.y + sm.tangent.y, pos.z + sm.tangent.z);
+  heroBike.group.rotateY(-steerSmooth * 0.16);
+  heroBike.group.rotateZ(lean);
+  for (const w of heroBike.wheels) w.rotation.x += (speed * dt) / 0.34;
+
+  // 错过停靠点
+  for (const zone of zones) {
+    if (zone.status === 'todo' && sDist > zone.s + 110) {
+      zone.status = 'done';
+      tags.escape++;
+      flash(`已经骑过 ${zone.name} 了——这次停靠错过了。`);
+    }
+  }
+  // 牦牛碰撞（简化）
+  yakCooldown -= dt;
+  if (yakCooldown <= 0) {
+    for (const yak of yaks) {
+      const yd = Math.abs(sDist - yak.s);
+      const ysm = sampleAtDist(yak.s);
+      const yakLat = Math.sin(perfNow * 0.35 + yak.phase) * 2.4;
+      if (yd < 3 && Math.abs(lateral - yakLat) < 1.4 && speed > 2) {
+        speed *= 0.25;
+        bikeCond = Math.max(0, bikeCond - 8);
+        stamina = Math.max(0, stamina - 5);
+        yakCooldown = 3;
+        flash('撞到牦牛群边缘！慢速通过，车况受损。');
+        void ysm;
+        break;
+      }
+    }
+  }
+  // 目标提示
+  const next = nearestTodoZone();
+  if (!next) {
+    setObjective(sDist > innZone.s + 150 ? '翻过折多山——在垭口日落前抵达' : '继续向西，前往康定');
+  } else if (Math.abs(sDist - next.s) < 60) {
+    setObjective(speed < 1.6 ? `已抵达 ${next.name}，停车按 E 下车` : `前方 ${next.name}，松油门停靠`);
+  } else if (next.s - sDist < 240) {
+    setObjective(`前方 ${next.name} 约 ${Math.round(next.s - sDist)} m · 提前刹车，靠边停车`);
+  } else {
+    setObjective(`沿 318 向西 · 下一站 ${next.name}`);
+  }
+  // 提示符
+  const near = zoneNearPlayer();
+  if (near) {
+    promptEl.textContent = speed < 1.6 ? `按 E 下车 · ${near.name}` : `松油门停稳 · ${near.name}（靠右侧停）`;
+    promptEl.hidden = false;
+  } else {
+    promptEl.hidden = true;
+  }
+  // 相机：距离与 FOV 随速变化（速度感主要来自镜头，而不是极速）
+  const speedT = speed / maxSpeed;
+  const desired = pos.clone().addScaledVector(sm.tangent, -(8 + speedT * 2.4));
+  desired.y = pos.y + 3.1 + speedT * 0.5;
+  camPos.lerp(desired, 1 - Math.exp(-dt * 5));
+  camera.position.copy(camPos);
+  const sway = rushed && sDist > innZone.s ? Math.sin(perfNow * 1.7) * 0.3 : 0;
+  camera.lookAt(pos.x + sm.tangent.x * 6, pos.y + 1.25 + sway, pos.z + sm.tangent.z * 6);
+  const targetFov = 58 + speedT * 7;
+  if (Math.abs(camera.fov - targetFov) > 0.05) {
+    camera.fov = targetFov;
+    camera.updateProjectionMatrix();
+  }
+}
+
+function updateWalk(dt: number) {
+  const zone = currentZone;
+  if (!zone) return;
+  const mv = new THREE.Vector3(
+    (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0),
+    0,
+    (down('KeyS', 'ArrowDown') ? 1 : 0) - (down('KeyW', 'ArrowUp') ? 1 : 0),
+  );
+  if (mode === 'walk' && mv.lengthSq() > 0) {
+    mv.normalize();
+    walkPos.addScaledVector(mv, 4.6 * dt);
+    const dx = walkPos.x - zone.samplePos.x;
+    const dz = walkPos.z - zone.samplePos.z;
+    const distC = Math.hypot(dx - zone.right.x * 8, dz - zone.right.z * 8);
+    if (distC > 18) {
+      const remain = 18 / distC;
+      walkPos.x = zone.samplePos.x + zone.right.x * 8 + (walkPos.x - (zone.samplePos.x + zone.right.x * 8)) * remain;
+      walkPos.z = zone.samplePos.z + zone.right.z * 8 + (walkPos.z - (zone.samplePos.z + zone.right.z * 8)) * remain;
+    }
+    playerFigure.rotation.y = Math.atan2(mv.x, mv.z);
+  }
+  walkPos.y = groundYAt(walkPos, zone);
+  playerFigure.position.copy(walkPos);
+
+  if (mode === 'dialogue') {
+    const mid = walkPos.clone().lerp(zone.npcPos, 0.5);
+    const away = walkPos.clone().sub(zone.npcPos); away.y = 0;
+    if (away.lengthSq() < 0.01) away.set(1, 0, 0);
+    away.normalize();
+    const desired = mid.clone().addScaledVector(away, 5.2);
+    desired.y = mid.y + 2.3;
+    camPos.lerp(desired, 1 - Math.exp(-dt * 3.5));
+    camera.position.copy(camPos);
+    camera.lookAt(mid.x, mid.y + 1.4, mid.z);
+    promptEl.hidden = true;
+    return;
+  }
+
+  const desired = walkPos.clone().add(new THREE.Vector3(7, 5.5, 9));
+  camPos.lerp(desired, 1 - Math.exp(-dt * 4));
+  camera.position.copy(camPos);
+  camera.lookAt(walkPos.x, walkPos.y + 1.3, walkPos.z);
+
+  const dNpc = walkPos.distanceTo(zone.npcPos);
+  const dBike = walkPos.distanceTo(parkPos);
+  if (zone.status === 'todo' && dNpc < 3.8) {
+    promptEl.textContent = `按 E 交谈 · ${zone.name}`;
+    promptEl.hidden = false;
+    setObjective('走到 NPC 身边，按 E 交谈');
+  } else if (dBike < 3.4) {
+    promptEl.textContent = '按 E 上车继续骑行';
+    promptEl.hidden = false;
+    setObjective(zone.status === 'done' ? '回到摩托车旁，继续向西' : '回到摩托车旁');
+  } else {
+    promptEl.hidden = true;
+    setObjective(zone.status === 'done' ? '回到摩托车旁继续骑行（按 E 上车）' : `与 NPC 交谈（${zone.name}）`);
+  }
+}
+
+let perfNow = 0;
+function updateHud() {
+  speedEl.textContent = String(Math.round(speed * 3.6));
+  const sm = sampleAtDist(Math.min(sDist, ROUTE_LEN - 1));
+  altitudeEl.textContent = `海拔 ${Math.round(540 + sm.p.y * 25)} m`;
+  distanceEl.textContent = `成都出发 ${Math.round((sDist / ROUTE_LEN) * 317)} km`;
+  staminaFill.style.width = `${stamina}%`;
+  bikeFill.style.width = `${bikeCond}%`;
+  tagEscapeEl.textContent = String(tags.escape);
+  tagFaceEl.textContent = String(tags.face);
+  tagConnectEl.textContent = String(tags.connect);
+  progressBarEl.style.width = `${(sDist / ROUTE_LEN) * 100}%`;
+}
+
+function updateSky() {
+  const t = sDist / ROUTE_LEN;
+  if (t < 0.5) skyColor.lerpColors(dawnSky, daySky, t / 0.5);
+  else skyColor.lerpColors(daySky, sunsetSky, smoothstep(0.82, 1, t));
+  (scene.background as THREE.Color).copy(skyColor);
+  (scene.fog as THREE.FogExp2).color.copy(skyColor);
+  const climb = smoothstep(innZone.s + 120, ROUTE_LEN - 350, sDist);
+  let density = 0.0015 + climb * 0.0028 + (rushed ? climb * 0.0015 : 0);
+  if (t > 0.965) density = 0.002;
+  (scene.fog as THREE.FogExp2).density = density;
+  sun.intensity = 1.7 - smoothstep(0.85, 1, t) * 0.5;
+  sun.color.lerpColors(new THREE.Color(0xffe3b3), new THREE.Color(0xff9a55), smoothstep(0.85, 1, t));
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  perfNow += dt;
+
+  // 标记环脉冲
+  for (const zone of zones) {
+    zone.ring.visible = zone.status === 'todo';
+    const sc = 1 + Math.sin(perfNow * 3) * 0.08;
+    zone.ring.scale.set(sc, sc, 1);
+  }
+  // 牦牛游走
+  for (const yak of yaks) {
+    const sm = sampleAtDist(yak.s);
+    const lat = Math.sin(perfNow * 0.35 + yak.phase) * 2.4;
+    const pos = sm.p.clone().addScaledVector(sm.right, lat);
+    yak.group.position.set(pos.x, sm.p.y + 0.06, pos.z);
+    const dir = Math.cos(perfNow * 0.35 + yak.phase) >= 0 ? 1 : -1;
+    yak.group.rotation.y = Math.atan2(sm.right.x * dir, sm.right.z * dir);
+  }
+
+  if (mode === 'ride') updateRide(dt);
+  else if (mode === 'walk' || mode === 'dialogue') updateWalk(dt);
+  else if (mode === 'ended') {
+    const sm = sampleAtDist(ROUTE_LEN - 30);
+    const center = heroBike.group.position;
+    const ang = perfNow * 0.07;
+    const desired = new THREE.Vector3(
+      center.x + Math.sin(ang) * 10,
+      sm.p.y + 3.2,
+      center.z + Math.cos(ang) * 10,
+    );
+    camPos.lerp(desired, 1 - Math.exp(-dt * 1.5));
+    camera.position.copy(camPos);
+    camera.lookAt(center.x, center.y + 1.2, center.z);
+  }
+
+  updateSky();
+  updateHud();
+  renderer.render(scene, camera);
+}
+
+// 进度标记定位
+document.querySelectorAll<HTMLElement>('.marker').forEach((m) => {
+  const id = m.dataset.zone;
+  const zone = zones.find((z) => z.id === id);
+  const frac = id === 'summit' ? 0.98 : zone ? zone.s / ROUTE_LEN : 0;
+  m.style.left = `${frac * 100}%`;
+});
+
+// 初始机位
+{
+  const sm = sampleAtDist(sDist);
+  heroBike.group.position.set(sm.p.x, sm.p.y + 0.06, sm.p.z);
+  heroBike.group.lookAt(sm.p.x + sm.tangent.x, sm.p.y, sm.p.z + sm.tangent.z);
+  camPos.copy(heroBike.group.position).add(new THREE.Vector3(0, 3.4, 9));
+  camera.position.copy(camPos);
+}
+setObjective('按住 W 出发，沿 318 向西');
+flash('按住 W 出发 · 认准路边琥珀灯，那就是停靠点');
+animate();
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});

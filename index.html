@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>出逃 318 · 第一章原型</title>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <header id="topbar">
+      <div class="title">出逃 318</div>
+      <div class="subtitle">第一章 · 成都 → 折多山（灰盒原型）</div>
+    </header>
+
+    <div id="status">
+      <div class="bar-row">
+        <span>体力</span>
+        <div class="bar"><i id="stamina-fill"></i></div>
+      </div>
+      <div class="bar-row">
+        <span>车况</span>
+        <div class="bar"><i id="bike-fill"></i></div>
+      </div>
+      <div id="tags">
+        逃避 <b id="tag-escape">0</b> · 面对 <b id="tag-face">0</b> · 连接 <b id="tag-connect">0</b>
+      </div>
+    </div>
+
+    <div id="speedo">
+      <div><span id="speed">0</span><small> km/h</small></div>
+      <div id="altitude">海拔 540 m</div>
+      <div id="distance">成都出发 0 km</div>
+    </div>
+
+    <div id="progress-wrap">
+      <div id="progress-track">
+        <div id="progress-bar"></div>
+        <span class="marker" data-zone="teahouse">雅安</span>
+        <span class="marker" data-zone="bridge">泸定</span>
+        <span class="marker" data-zone="inn">康定</span>
+        <span class="marker" data-zone="summit">折多山</span>
+      </div>
+      <div id="progress-labels">
+        <span>成都</span><span>318 向西</span><span>垭口 4300 m</span>
+      </div>
+    </div>
+
+    <div id="objective"></div>
+    <div id="prompt" hidden></div>
+    <div id="flash" hidden></div>
+
+    <section id="dialogue" hidden>
+      <div id="dialogue-name"></div>
+      <p id="dialogue-text"></p>
+      <div id="dialogue-choices"></div>
+      <div id="dialogue-hint">按 E 或点击继续</div>
+    </section>
+
+    <section id="endpanel" hidden>
+      <div id="end-kicker">折多山垭口 · 海拔 4300 m</div>
+      <h2 id="end-title">云海之上</h2>
+      <p id="end-text"></p>
+      <div id="end-choices"></div>
+      <p id="end-stats"></p>
+      <div id="end-actions"></div>
+    </section>
+
+    <div id="help">W / ↑ 油门 · S / ↓ 刹车 · A D 转向压弯 · E 互动 · 步行同样 WASD</div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

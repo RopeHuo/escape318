@@ -435,7 +435,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const tier = i / 21;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.6 + pineRand() * 0.7, 7);
+    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.85 + pineRand() * 0.7, 7);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.72, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.125 + (pineRand() - 0.5) * 0.12, Math.sin(ang) * rad * 0.55),
@@ -832,7 +832,7 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
   for (let row = 0; row < 5; row++) {
     for (let colI = 0; colI < 3; colI++) {
       const x = 18 + colI * 38 + (r() - 0.5) * 5;
-      const y = 18 + row * 44 + (r() - 0.5) * 6;
+      const y = 18 + row * 44 + (r() - 0.5) * 14;
       const w = 15 + Math.floor(r() * 7);
       const h = 20 + Math.floor(r() * 8);
       const lit = r() < 0.16;

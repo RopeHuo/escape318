@@ -431,14 +431,14 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
   // 多枝合并松树：6 簇错位倾斜的树冠 + 顶点抖动，去掉规则叠锥感（单网格实例化复用）
   const pineRand = mulberry32(4242);
   const pineParts: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 18; i++) {
-    const tier = i / 17;
+  for (let i = 0; i < 22; i++) {
+    const tier = i / 21;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
     const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.35 + pineRand() * 0.6, 6);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
-      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.16, Math.sin(ang) * rad * 0.55),
+      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.14, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
       new THREE.Vector3(1.05 + pineRand() * 0.5, 1, 1.05 + pineRand() * 0.5),
     );
@@ -446,7 +446,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     pineParts.push(eg);
   }
   const crown = new THREE.ConeGeometry(0.42, 1.1, 7);
-  crown.translate(0, 4.9, 0);
+  crown.translate(0, 4.75, 0);
   pineParts.push(crown);
   const foliageGeo = mergeGeometries(pineParts)!;
   const fp = foliageGeo.getAttribute('position');
@@ -1274,6 +1274,15 @@ function buildBike(): BikeBuild {
   const seam2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.025, 0.02), seamMat);
   seam2.position.set(0, 1.16, -0.295);
   seam2.rotation.x = 0.32;
+  const zipperStrip = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.4, 0.015), new THREE.MeshStandardMaterial({ color: 0xc9cdc6, roughness: 0.35, metalness: 0.6 }));
+  zipperStrip.position.set(0, 1.24, -0.29);
+  zipperStrip.rotation.x = 0.32;
+  rider.add(zipperStrip);
+  for (const sx of [-1, 1]) {
+    const sideStripe = new THREE.Mesh(new THREE.BoxGeometry(0.015, 0.05, 0.22), new THREE.MeshStandardMaterial({ color: 0xd8d8d8, roughness: 0.4 }));
+    sideStripe.position.set(sx * 0.185, 1.62, 0.05);
+    rider.add(sideStripe);
+  }
   const reflector = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.02), new THREE.MeshBasicMaterial({ color: 0xcfd6d8 }));
   reflector.position.set(0, 1.32, -0.29);
   reflector.rotation.x = 0.32;

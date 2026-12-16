@@ -435,7 +435,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const tier = i / 21;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.35 + pineRand() * 0.6, 6);
+    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.35 + pineRand() * 0.6, 7);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.72, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.14, Math.sin(ang) * rad * 0.55),
@@ -445,7 +445,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     eg.applyMatrix4(m4);
     pineParts.push(eg);
   }
-  const crown = new THREE.ConeGeometry(0.42, 1.1, 7);
+  const crown = new THREE.ConeGeometry(0.42, 1.1, 9);
   crown.translate(0, 4.75, 0);
   pineParts.push(crown);
   const foliageGeo = mergeGeometries(pineParts)!;
@@ -961,6 +961,13 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     awning.position.set(mesh.position.x + s.right.x * side * (bw / 2 + 0.5), mesh.position.y - h / 2 + 2.45, mesh.position.z + s.right.z * side * (bw / 2 + 0.5));
     awning.rotation.y = mesh.rotation.y;
     scene.add(awning);
+    const drainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 6), new THREE.MeshStandardMaterial({ color: 0x3c4145, roughness: 0.6, metalness: 0.4 }));
+    drainPipe.position.set(
+      mesh.position.x + s.right.x * side * (bw / 2 + 0.08) + s.tangent.x * (bd / 2 - 0.25),
+      mesh.position.y,
+      mesh.position.z + s.right.z * side * (bw / 2 + 0.08) + s.tangent.z * (bd / 2 - 0.25),
+    );
+    scene.add(drainPipe);
     const shopSigns = ['小吃', '商店', '茶馆', '旅店', '修理'];
     const signAlong = (rand() - 0.5) * bd * 0.4;
     const sign = new THREE.Mesh(
@@ -1245,6 +1252,10 @@ function buildBike(): BikeBuild {
   neckCurtain.rotation.x = 0.32;
   const neckRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.22, 10), jacketMat);
   neckRoll.rotation.z = Math.PI / 2;
+  const collar = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 14), jacketMat);
+  collar.rotation.x = Math.PI / 2;
+  collar.position.set(0, 1.52, 0.0);
+  rider.add(collar);
   neckRoll.position.set(0, 1.47, -0.13);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.155, 16, 12), skinMat);
   head.position.set(0, 1.58, 0.06);
@@ -1254,6 +1265,10 @@ function buildBike(): BikeBuild {
   const helmetRim = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.19, 0.06, 14), helmet.material as THREE.MeshStandardMaterial);
   helmetRim.scale.set(1, 1, 1.28);
   helmetRim.position.set(0, 1.52, 0.03);
+  const helmetRidge = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 0.24), helmet.material as THREE.MeshStandardMaterial);
+  helmetRidge.position.set(0, 1.79, 0.02);
+  helmetRidge.rotation.x = 0.35;
+  rider.add(helmetRidge);
   const helmetTrim = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.03, 0.02), new THREE.MeshBasicMaterial({ color: 0xc9cdc6 }));
   helmetTrim.position.set(0, 1.54, -0.23);
   helmetTrim.rotation.x = 0.35;

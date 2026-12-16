@@ -2134,6 +2134,41 @@ const gaersiZone = addZone('gaersi', '高尔寺山隧道口', GAOERSI_S - 90, 0x
 const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8.5);
 // 第二章停靠点统一存放在 zones 数组中调度
 
+// NPC 标志道具（摄影机/拐杖/水壶，挂在人物组本地坐标正面 +z）
+{
+  // 新都桥摄影人：胸前相机+镜头+肩带
+  const camBody = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.13, 0.12), new THREE.MeshStandardMaterial({ color: 0x1e2124, roughness: 0.5 }));
+  camBody.position.set(0, 1.12, 0.24);
+  const camLens = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.1, 10), new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.35 }));
+  camLens.rotation.x = Math.PI / 2;
+  camLens.position.set(0.03, 1.12, 0.34);
+  const camStrap = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.015, 6, 16), new THREE.MeshStandardMaterial({ color: 0x3a2c1e, roughness: 1 }));
+  camStrap.position.set(0, 1.3, 0.13);
+  camStrap.rotation.x = 0.55;
+  xinduqiaoZone.npcGroup.add(camBody, camLens, camStrap);
+  // 高尔寺山老人：手杖
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 1.15, 7), new THREE.MeshStandardMaterial({ color: 0x6b5136, roughness: 1 }));
+  stick.position.set(0.35, 0.57, 0.16);
+  stick.rotation.z = 0.14;
+  stick.rotation.x = -0.1;
+  gaersiZone.npcGroup.add(stick);
+  // 康定老板娘：手提水壶
+  const kettleMat = new THREE.MeshStandardMaterial({ color: 0x3d4145, roughness: 0.45, metalness: 0.5 });
+  const kettle = new THREE.Group();
+  const kBody = new THREE.Mesh(new THREE.SphereGeometry(0.095, 12, 10), kettleMat);
+  kBody.scale.set(1, 0.82, 1);
+  const kLid = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.045, 0.03, 8), kettleMat);
+  kLid.position.y = 0.085;
+  const kSpout = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.13, 8), kettleMat);
+  kSpout.position.set(0.11, 0.03, 0);
+  kSpout.rotation.z = -0.9;
+  const kHandle = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.014, 6, 12, Math.PI), kettleMat);
+  kHandle.position.y = 0.07;
+  kettle.add(kBody, kLid, kSpout, kHandle);
+  kettle.position.set(0.33, 0.78, 0.18);
+  innZone.npcGroup.add(kettle);
+}
+
 // 茶馆 / 旅馆建筑
 {
   const t = teahouseZone;

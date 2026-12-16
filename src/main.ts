@@ -382,6 +382,31 @@ function makeAsphaltTexture(): THREE.CanvasTexture {
   return tex;
 }
 const asphaltTexture = makeAsphaltTexture();
+// 磨损标线漆：象牙白底 + 沥青色斑点/擦痕（边线与中线共用，破除纯色亮带）
+function makeWornPaintTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ded9c8';
+  ctx.fillRect(0, 0, 128, 128);
+  const r = mulberry32(314);
+  for (let i = 0; i < 60; i++) {
+    ctx.fillStyle = `rgba(52,56,60,${0.12 + r() * 0.3})`;
+    ctx.beginPath();
+    ctx.ellipse(r() * 128, r() * 128, 2 + r() * 9, 1 + r() * 4, r() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 1400; i++) {
+    const g = 60 + Math.floor(r() * 60);
+    ctx.fillStyle = `rgba(${g},${g + 2},${g + 4},${0.25 + r() * 0.45})`;
+    ctx.fillRect(r() * 128, r() * 128, 1.5, 1.5);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+const wornPaintTexture = makeWornPaintTexture();
 
 function makeRibbon(centerOff: number, width: number, yOff: number, color: number, map?: THREE.Texture, samples = 420) {
   const positions: number[] = [];
@@ -414,15 +439,15 @@ function makeRibbon(centerOff: number, width: number, yOff: number, color: numbe
   return mesh;
 }
 scene.add(makeRibbon(0, 7.2, 0.06, 0xffffff, asphaltTexture));
-scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xd8dde0));
-scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
+scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xffffff, wornPaintTexture));
+scene.add(makeRibbon(3.3, 0.18, 0.1, 0xffffff, wornPaintTexture));
 scene.add(makeRibbon(-4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
 scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
 
 // 中线虚线
 {
   const dashGeo = new THREE.PlaneGeometry(0.18, 3);
-  const dashMat = new THREE.MeshStandardMaterial({ color: 0xd8d2b8, roughness: 0.8 });
+  const dashMat = new THREE.MeshStandardMaterial({ color: 0xd8d2b8, map: wornPaintTexture, roughness: 0.8 });
   const count = 140;
   const dashes = new THREE.InstancedMesh(dashGeo, dashMat, count);
   const dummy = new THREE.Object3D();
@@ -486,6 +511,49 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     foliageGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
   }
   const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, envMapIntensity: 0.15, vertexColors: true }), 170)];
+  // 第二剪影变体（16 簇、垂度缓、冠更高窄）：与 A 交替种植，避免整路同模复刻
+  const pineRandB = mulberry32(777);
+  const partsB: THREE.BufferGeometry[] = [];
+  for (let i = 0; i < 16; i++) {
+    const tierB = i / 15;
+    const angB = i * 2.9 + pineRandB() * 0.7;
+    const radB = 0.85 - tierB * 0.5;
+    const egB = new THREE.ConeGeometry((0.4 + pineRandB() * 0.2) * (1 - tierB * 0.4), 1.45 + pineRandB() * 0.55, 9, 3);
+    const droopB = new THREE.Vector3(Math.cos(angB) * 0.92, -0.62, Math.sin(angB) * 0.92).normalize();
+    const m4B = new THREE.Matrix4().compose(
+      new THREE.Vector3(Math.cos(angB) * radB * 0.5, 1.6 + i * 0.17 + (pineRandB() - 0.5) * 0.14, Math.sin(angB) * radB * 0.5),
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopB),
+      new THREE.Vector3(1.15 + pineRandB() * 0.45, 1, 1.15 + pineRandB() * 0.45),
+    );
+    egB.applyMatrix4(m4B);
+    partsB.push(egB);
+  }
+  const crownB = new THREE.ConeGeometry(0.5, 1.4, 9);
+  crownB.translate(0, 4.35, 0);
+  partsB.push(crownB);
+  const foliageGeoB = mergeGeometries(partsB)!;
+  const fpB = foliageGeoB.getAttribute('position');
+  for (let vi = 0; vi < fpB.count; vi++) {
+    const vx = fpB.getX(vi), vy = fpB.getY(vi), vz = fpB.getZ(vi);
+    const n = Math.sin(vx * 9.1 + vy * 13.7 + vz * 6.3) * 0.26 + Math.sin(vy * 19.3 + vz * 4.1) * 0.14;
+    const rl = Math.hypot(vx, vz) || 1;
+    fpB.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
+  }
+  foliageGeoB.computeVertexNormals();
+  {
+    const colsB = new Float32Array(fpB.count * 3);
+    for (let vi = 0; vi < fpB.count; vi++) {
+      const vx = fpB.getX(vi), vy = fpB.getY(vi), vz = fpB.getZ(vi);
+      const hgtB = THREE.MathUtils.clamp((vy - 1.3) / 3.6, 0, 1);
+      const patchB = 0.5 + 0.5 * Math.sin(vx * 7.7 + vz * 11.1 + vy * 4.3);
+      const lumB = 0.64 + hgtB * 0.48 + (patchB - 0.5) * 0.24;
+      colsB[vi * 3] = lumB * 0.9;
+      colsB[vi * 3 + 1] = lumB * 1.07;
+      colsB[vi * 3 + 2] = lumB * 0.86;
+    }
+    foliageGeoB.setAttribute('color', new THREE.BufferAttribute(colsB, 3));
+  }
+  const coneLayerB = new THREE.InstancedMesh(foliageGeoB, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, envMapIntensity: 0.15, vertexColors: true }), 170);
   const trunkParts: THREE.BufferGeometry[] = [];
   const mainTrunk = new THREE.CylinderGeometry(0.13, 0.19, 1.5, 7);
   mainTrunk.translate(0, 0.75, 0);
@@ -504,6 +572,8 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
   const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 }), 170);
   const dummy = new THREE.Object3D();
   let placedTrees = 0;
+  let placedA = 0;
+  let placedB = 0;
   for (let guard = 0; guard < 3000 && placedTrees < 170; guard++) {
     const u = rand();
     const s = sampleAtDist(u * ROUTE_LEN);
@@ -515,26 +585,31 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const sc = 0.8 + rand() * 0.9;
     dummy.scale.set(sc * (0.88 + rand() * 0.3), sc * (0.9 + rand() * 0.3), sc * (0.88 + rand() * 0.3));
     dummy.updateMatrix();
-    for (const layer of coneLayers) layer.setMatrixAt(placedTrees, dummy.matrix);
+    if (placedTrees % 2 === 1) coneLayerB.setMatrixAt(placedB++, dummy.matrix);
+    else for (const layer of coneLayers) layer.setMatrixAt(placedA++, dummy.matrix);
     trunks.setMatrixAt(placedTrees, dummy.matrix);
     placedTrees++;
   }
-  for (let i = placedTrees; i < 170; i++) {
-    dummy.position.set(0, -50, 0);
-    dummy.scale.set(0, 0, 0);
-    dummy.updateMatrix();
-    for (const layer of coneLayers) layer.setMatrixAt(i, dummy.matrix);
-    trunks.setMatrixAt(i, dummy.matrix);
-  }
+  dummy.position.set(0, -50, 0);
+  dummy.scale.set(0, 0, 0);
+  dummy.updateMatrix();
+  for (let i = placedA; i < 170; i++) for (const layer of coneLayers) layer.setMatrixAt(i, dummy.matrix);
+  for (let i = placedB; i < 170; i++) coneLayerB.setMatrixAt(i, dummy.matrix);
+  for (let i = placedTrees; i < 170; i++) trunks.setMatrixAt(i, dummy.matrix);
   const treeColor = new THREE.Color();
   for (let i = 0; i < 170; i++) {
     treeColor.setHSL(0.3 + rand() * 0.04, 0.52, 0.08 + rand() * 0.05);
     for (const layer of coneLayers) layer.setColorAt(i, treeColor);
   }
+  for (let i = 0; i < 170; i++) {
+    treeColor.setHSL(0.3 + rand() * 0.04, 0.52, 0.08 + rand() * 0.05);
+    coneLayerB.setColorAt(i, treeColor);
+  }
   for (const layer of coneLayers) {
     if (layer.instanceColor) layer.instanceColor.needsUpdate = true;
   }
-  scene.add(...coneLayers, trunks);
+  if (coneLayerB.instanceColor) coneLayerB.instanceColor.needsUpdate = true;
+  scene.add(...coneLayers, coneLayerB, trunks);
 }
 
 // 路旁散石（近景地面不再光秃）
@@ -934,9 +1009,13 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     ftex.needsUpdate = true;
     ftex.offset.set(rand(), rand() * 0.3);
     ftex.repeat.set(Math.max(1, Math.round(bw / 3)), 1);
+    // 多材质盒：朝路的 ±x 侧面改素墙（立面纹理只在 ±z 正面横向重复才不拉伸）
+    const facadeMat = new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 });
+    const sideWallMat = new THREE.MeshStandardMaterial({ color: [0xb5aca0, 0xc0b198, 0xa9b2b5][i % 3], roughness: 1 });
+    const topFaceMat = new THREE.MeshStandardMaterial({ color: 0x555250, roughness: 1 });
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(bw, h, bd),
-      new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }),
+      [sideWallMat, sideWallMat, topFaceMat, topFaceMat, facadeMat, facadeMat],
     );
     mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2 - 0.35, s.p.z + s.right.z * off);
     mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z) + (rand() - 0.5) * 0.36;
@@ -950,6 +1029,31 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     roofSlab.position.set(mesh.position.x, mesh.position.y + h / 2 + 0.11, mesh.position.z);
     roofSlab.rotation.y = mesh.rotation.y;
     scene.add(mesh, roofSlab);
+    // 朝路侧墙补窗（木框+深色玻璃），避免素墙大白面
+    {
+      const ry = mesh.rotation.y;
+      const lxx = Math.cos(ry), lxz = -Math.sin(ry);
+      const lzx = Math.sin(ry), lzz = Math.cos(ry);
+      const frameMatS = new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 });
+      const paneMatS = new THREE.MeshStandardMaterial({ color: 0x1d242e, roughness: 0.3, metalness: 0.2 });
+      for (const sx of [-1, 1]) {
+        for (const zo of [-0.2, 0.2]) {
+          const wx = mesh.position.x + lxx * sx * (bw / 2 + 0.03) + lzx * zo * bd;
+          const wz = mesh.position.z + lxz * sx * (bw / 2 + 0.03) + lzz * zo * bd;
+          const fr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.95, 0.8), frameMatS);
+          fr.position.set(wx, mesh.position.y + h * 0.1, wz);
+          fr.rotation.y = ry;
+          const pn = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.78), paneMatS);
+          pn.position.set(
+            mesh.position.x + lxx * sx * (bw / 2 + 0.07) + lzx * zo * bd,
+            mesh.position.y + h * 0.1,
+            mesh.position.z + lxz * sx * (bw / 2 + 0.07) + lzz * zo * bd,
+          );
+          pn.rotation.y = ry + sx * Math.PI / 2;
+          scene.add(fr, pn);
+        }
+      }
+    }
     if (rand() < 0.4) {
       const gableMat = new THREE.MeshStandardMaterial({ color: 0x4a4d4f, roughness: 1 });
       const gHalf = bw / 2 + 0.3;
@@ -1139,6 +1243,12 @@ function buildBike(): BikeBuild {
   const muffler = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 0.42, 10), metalMat);
   muffler.rotation.x = Math.PI / 2 - 0.08;
   muffler.position.set(0.27, 0.44, -0.68);
+  const mufflerCap = new THREE.Mesh(new THREE.CylinderGeometry(0.064, 0.064, 0.03, 10), darkMat);
+  mufflerCap.rotation.x = Math.PI / 2 - 0.08;
+  mufflerCap.position.set(0.27, 0.457, -0.895);
+  const mufflerHole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.036, 10), new THREE.MeshStandardMaterial({ color: 0x0c0d0e, roughness: 1 }));
+  mufflerHole.rotation.x = Math.PI / 2 - 0.08;
+  mufflerHole.position.set(0.27, 0.459, -0.9);
   const fork = new THREE.Group();
   for (const fx of [-0.09, 0.09]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.038, 0.82, 8), metalMat);
@@ -1154,7 +1264,7 @@ function buildBike(): BikeBuild {
   bar.position.set(0, 1.04, 0.6);
   const barBrace = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.2, 6), metalMat);
   barBrace.position.set(0, 1.13, 0.6);
-  g.add(body, tank, tankBag, seat, pillion, engine, exhaust, muffler, fork, frontFender, bar, barBrace);
+  g.add(body, tank, tankBag, seat, pillion, engine, exhaust, muffler, mufflerCap, mufflerHole, fork, frontFender, bar, barBrace);
   // 侧整流罩 / 水箱 / 发动机下护板 / 左侧摇臂与链条 / 后挡泥板与牌照
   for (const sx of [-1, 1]) {
     const shroud = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.55), bodyMat);
@@ -1221,6 +1331,11 @@ function buildBike(): BikeBuild {
     const indicator = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0xff8c3a }));
     indicator.position.set(sx * 0.44, 0.72, -0.95);
     g.add(pannier, lid, rearStrip, indicator);
+    for (const ez of [-0.87, -0.37]) {
+      const lidEdge = new THREE.Mesh(new THREE.BoxGeometry(0.215, 0.025, 0.03), darkMat);
+      lidEdge.position.set(sx * 0.34, 0.75, ez);
+      g.add(lidEdge);
+    }
     for (const cx of [-0.085, 0.085]) {
       const cornerGuard = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.3, 0.02), metalMat);
       cornerGuard.position.set(sx * 0.34 + cx, 0.55, -0.88);

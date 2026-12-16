@@ -435,12 +435,12 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const tier = i / 17;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.ConeGeometry(0.5 - tier * 0.15, 1.3, 6);
+    const eg = new THREE.ConeGeometry((0.42 + pineRand() * 0.3) * (1 - tier * 0.45), 1.0 + pineRand() * 0.5, 6);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.47, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.16, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
-      new THREE.Vector3(1.3, 1, 1.3),
+      new THREE.Vector3(1.05 + pineRand() * 0.5, 1, 1.05 + pineRand() * 0.5),
     );
     eg.applyMatrix4(m4);
     pineParts.push(eg);
@@ -609,7 +609,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
   }
   function makePeakGeo(radius: number, height: number, seed: number): THREE.BufferGeometry {
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
-    const profile: [number, number][] = [[1, 0], [0.88, 0.16], [0.68, 0.36], [0.5, 0.55], [0.33, 0.72], [0.18, 0.85], [0.06, 0.95], [0.01, 1]];
+    const profile: [number, number][] = [[1, 0], [0.9, 0.14], [0.72, 0.3], [0.76, 0.42], [0.52, 0.58], [0.58, 0.66], [0.32, 0.8], [0.16, 0.9], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
     const geo = new THREE.LatheGeometry(pts, 31);
     const p = geo.getAttribute('position');
@@ -899,7 +899,7 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
       new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }),
     );
     mesh.position.set(s.p.x + s.right.x * off, heightAt(u, off) + h / 2, s.p.z + s.right.z * off);
-    mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z);
+    mesh.rotation.y = Math.atan2(s.tangent.x, s.tangent.z) + (rand() - 0.5) * 0.36;
     const roofSlab = new THREE.Mesh(
       new THREE.BoxGeometry(bw + 0.5, 0.22, bd + 0.5),
       new THREE.MeshStandardMaterial({ color: 0x4a4d4f, roughness: 1 }),
@@ -1186,6 +1186,9 @@ function buildBike(): BikeBuild {
   const jacketHem = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.14, 0.28), jacketMat);
   jacketHem.position.set(0, 0.98, -0.14);
   jacketHem.rotation.x = 0.32;
+  const neckCurtain = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.16, 12), jacketMat);
+  neckCurtain.position.set(0, 1.49, -0.1);
+  neckCurtain.rotation.x = 0.32;
   const neckRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.22, 10), jacketMat);
   neckRoll.rotation.z = Math.PI / 2;
   neckRoll.position.set(0, 1.47, -0.13);
@@ -1193,7 +1196,7 @@ function buildBike(): BikeBuild {
   head.position.set(0, 1.58, 0.06);
   const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.195, 16, 12), new THREE.MeshStandardMaterial({ color: 0x394047, roughness: 0.25, metalness: 0.15 }));
   helmet.position.set(0, 1.6, 0.03);
-  helmet.scale.set(1, 0.92, 1.28);
+  helmet.scale.set(1, 0.92, 1.32);
   const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.02), new THREE.MeshStandardMaterial({ color: 0x10151a, roughness: 0.15, metalness: 0.3 }));
   visor.position.set(0, 1.57, 0.21);
   visor.rotation.x = -0.15;
@@ -1242,7 +1245,7 @@ function buildBike(): BikeBuild {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
   belt.position.set(0, 0.99, -0.27);
   belt.rotation.x = 0.32;
-  rider.add(torso, hips, jacketHem, neckRoll, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
+  rider.add(torso, hips, jacketHem, neckRoll, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt, neckCurtain);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1.45, 0.85, 1);

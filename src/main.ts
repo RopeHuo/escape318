@@ -1353,7 +1353,7 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
 }
 
 // ---------- 摩托车 ----------
-interface BikeBuild { group: THREE.Group; rider: THREE.Group; wheels: THREE.Group[] }
+interface BikeBuild { group: THREE.Group; rider: THREE.Group; wheels: THREE.Group[]; tailMat: THREE.MeshBasicMaterial }
 function buildBike(): BikeBuild {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ map: paintTex, roughness: 0.38, metalness: 0.3 });
@@ -1573,7 +1573,8 @@ function buildBike(): BikeBuild {
   g.add(windshield);
   const lamp = new THREE.Mesh(new THREE.CircleGeometry(0.09, 12), new THREE.MeshBasicMaterial({ color: 0xffe9b0 }));
   lamp.position.set(0, 0.8, 0.87);
-  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), new THREE.MeshBasicMaterial({ color: 0xff5544 }));
+  const tailMat = new THREE.MeshBasicMaterial({ color: 0x8a241c });
+  const tail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, 0.04), tailMat);
   tail.position.set(0, 0.74, -1.01);
   g.add(lamp, tail);
 
@@ -1737,7 +1738,7 @@ function buildBike(): BikeBuild {
     rider.add(shoulder, shoulderShell, upperArm, forearm, elbowPad, glove, thigh, shin, kneePad, boot);
   }
   g.add(rider);
-  return { group: g, rider, wheels };
+  return { group: g, rider, wheels, tailMat };
 }
 const heroBike = buildBike();
 scene.add(heroBike.group);
@@ -2175,10 +2176,35 @@ buildTunnel(880, 1060, '二郎山隧道', 'G318 · 海拔约 2182m');
 // 高尔寺山隧道（全长 5682m，洞口海拔约 4000m；原型压缩呈现约 190m）
 function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string) {
   const step = 15;
-  const archSegs = 11;
+  const archSegs = 17;
   const positions: number[] = [];
+  const uvsT: number[] = [];
   const indices: number[] = [];
   const rows: THREE.Vector3[][] = [];
+  // 洞壁混凝土板纹理：环向拼缝+纵向拼缝+铆钉+雨痕（u 环绕×3，v 沿洞身每 8m 一重复）
+  const tunnelTex = canvasTex(256, 256, (ctx, r) => {
+    ctx.fillStyle = '#43484c';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1600; i++) {
+      const v = 52 + Math.floor(r() * 46);
+      ctx.fillStyle = `rgba(${v},${v + 3},${v + 5},${0.25 + r() * 0.4})`;
+      ctx.fillRect(r() * 256, r() * 256, 2, 2);
+    }
+    for (let i = 0; i < 36; i++) {
+      ctx.fillStyle = `rgba(18,20,22,${0.1 + r() * 0.22})`;
+      ctx.fillRect(r() * 256, r() * 140, 2 + r() * 4, 30 + r() * 90);
+    }
+    ctx.strokeStyle = 'rgba(12,13,15,0.65)';
+    ctx.lineWidth = 3;
+    for (const y of [0, 128]) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(128, 0); ctx.lineTo(128, 256); ctx.stroke();
+    ctx.fillStyle = 'rgba(190,196,200,0.5)';
+    for (let i = 0; i < 256; i += 16) {
+      ctx.fillRect(i, 3, 2, 2); ctx.fillRect(i, 131, 2, 2);
+      ctx.fillRect(3, i, 2, 2); ctx.fillRect(131, i, 2, 2);
+    }
+  }, Math.round(s0));
   for (let d = s0; d <= s1 + 1; d += step) {
     const sm = sampleAtDist(d);
     const row: THREE.Vector3[] = [];
@@ -2190,7 +2216,10 @@ function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string)
     }
     rows.push(row);
   }
-  rows.forEach((row) => row.forEach((v) => positions.push(v.x, v.y, v.z)));
+  rows.forEach((row, ri) => row.forEach((v, j) => {
+    positions.push(v.x, v.y, v.z);
+    uvsT.push((j / (archSegs - 1)) * 3, (s0 + ri * step) / 8);
+  }));
   for (let i = 0; i < rows.length - 1; i++) {
     for (let j = 0; j < archSegs - 1; j++) {
       const a = i * archSegs + j, b = a + 1, c = a + archSegs, e = c + 1;
@@ -2199,20 +2228,60 @@ function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string)
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvsT, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
-  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x232629, roughness: 1, side: THREE.DoubleSide })));
+  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tunnelTex, color: 0x9aa0a4, roughness: 0.95, side: THREE.DoubleSide })));
+  // 拱顶线缆管（沿拱面内收的管线；检修道直段在弯道会弦切成翼片，已删）
+  {
+    const cableMat = new THREE.MeshStandardMaterial({ color: 0x2c2f33, roughness: 0.7 });
+    for (const jIdx of [1, archSegs - 2]) {
+      const pts: THREE.Vector3[] = rows.map((row) => {
+        const cen = new THREE.Vector3();
+        for (const v of row) cen.add(v);
+        cen.multiplyScalar(1 / row.length);
+        return row[jIdx].clone().lerp(cen, 0.035);
+      });
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.045, 6), cableMat);
+      scene.add(tube);
+    }
+  }
+  // 洞口面浅色混凝土（纹理按米计坐标，克隆后以 repeat 缩放）
+  const portalTexBase = canvasTex(256, 256, (ctx, r) => {
+    ctx.fillStyle = '#8f959a';
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 1800; i++) {
+      const v = 118 + Math.floor(r() * 52);
+      ctx.fillStyle = `rgba(${v},${v + 2},${v + 4},${0.3 + r() * 0.4})`;
+      ctx.fillRect(r() * 256, r() * 256, 2, 2);
+    }
+    for (let i = 0; i < 10; i++) {
+      ctx.fillStyle = `rgba(70,74,68,${0.05 + r() * 0.1})`;
+      ctx.fillRect(r() * 256, r() * 120, 6 + r() * 10, 40 + r() * 110);
+    }
+    ctx.strokeStyle = 'rgba(52,56,58,0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(128, 0); ctx.lineTo(128, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 170); ctx.lineTo(256, 170); ctx.stroke();
+  }, Math.round(s0) + 5);
   for (const [pd, forward] of [[s0, false], [s1, true]] as const) {
     const sm = sampleAtDist(pd);
+    // 单多边形 U 形洞口（外框+洞口一笔画）：旧 hole 底边与外框共线会让三角化吞洞、立面变实心墙
     const shape = new THREE.Shape();
+    shape.moveTo(5.7, 0);
     shape.absarc(0, 0, 5.7, 0, Math.PI, false);
-    shape.lineTo(-5.7, 0);
-    const hole = new THREE.Path();
-    hole.moveTo(-4.5, 0); hole.lineTo(-4.5, 4.3); hole.lineTo(4.5, 4.3); hole.lineTo(4.5, 0); hole.lineTo(-4.5, 0);
-    shape.holes.push(hole);
+    shape.lineTo(-4.5, 0);
+    shape.lineTo(-4.5, 4.3);
+    shape.lineTo(4.5, 4.3);
+    shape.lineTo(4.5, 0);
+    shape.closePath();
+    const portalTex = portalTexBase.clone();
+    portalTex.needsUpdate = true;
+    portalTex.repeat.set(0.16, 0.22);
+    portalTex.offset.set(0.45, 0);
     const portal = new THREE.Mesh(
       new THREE.ShapeGeometry(shape, 24),
-      new THREE.MeshStandardMaterial({ color: 0x7e8388, roughness: 1, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: portalTex, color: 0xc2c6ca, roughness: 1, side: THREE.DoubleSide }),
     );
     portal.position.set(sm.p.x, sm.p.y + 0.05, sm.p.z);
     portal.scale.set(1, 0.79, 1);
@@ -2229,10 +2298,11 @@ function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string)
   sign.lookAt(sm0.p.x - sm0.tangent.x * 3, sm0.p.y + 4.9, sm0.p.z - sm0.tangent.z * 3);
   scene.add(sign);
   const lightGeo = new THREE.PlaneGeometry(2.2, 0.55);
-  const lights = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), 9);
+  const lightCount = Math.max(9, Math.round((s1 - s0) / 14));
+  const lights = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), lightCount);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < 9; i++) {
-    const d = s0 + 12 + i * ((s1 - s0 - 24) / 8);
+  for (let i = 0; i < lightCount; i++) {
+    const d = s0 + 12 + i * ((s1 - s0 - 24) / (lightCount - 1));
     const sm = sampleAtDist(d);
     dummy.position.set(sm.p.x, sm.p.y + 4.35, sm.p.z);
     dummy.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 4.35, sm.p.z + sm.tangent.z);
@@ -2915,6 +2985,9 @@ function updateRide(dt: number) {
   if (down('KeyS', 'ArrowDown')) speed -= 26 * dt;
   if (!throttle && !down('KeyS', 'ArrowDown')) speed -= (1.1 + speed * 0.1) * dt;
   speed = THREE.MathUtils.clamp(speed, 0, maxSpeed);
+  // 刹车灯：按下刹车时尾灯由暗红转亮（追逐镜头正对尾灯）
+  if (down('KeyS', 'ArrowDown')) heroBike.tailMat.color.setRGB(2.4, 0.55, 0.42);
+  else heroBike.tailMat.color.setHex(0x8a241c);
 
   const steerIn = (down('KeyD', 'ArrowRight') ? 1 : 0) - (down('KeyA', 'ArrowLeft') ? 1 : 0);
   lateral += steerIn * (2.8 + speed * 0.45) * dt;
@@ -2934,6 +3007,8 @@ function updateRide(dt: number) {
   heroBike.group.rotateY(-steerSmooth * 0.16);
   heroBike.group.rotateZ(lean);
   for (const w of heroBike.wheels) w.rotation.x += (speed * dt) / 0.34;
+  // 骑手随转速微颤（发动机振动，手感而非摆动）
+  heroBike.rider.position.y = Math.sin(perfNow * 27) * 0.005 * (speed / maxSpeed);
 
   // 错过停靠点
   for (const zone of zones) {
@@ -2980,13 +3055,13 @@ function updateRide(dt: number) {
   }
   // 相机：距离与 FOV 随速变化（速度感主要来自镜头，而不是极速）
   const speedT = speed / maxSpeed;
-  const desired = pos.clone().addScaledVector(sm.tangent, -(6.2 + speedT * 1.6));
-  desired.y = pos.y + 2.3 + speedT * 0.4;
+  const desired = pos.clone().addScaledVector(sm.tangent, -(5.6 + speedT * 1.0));
+  desired.y = pos.y + 2.05 + speedT * 0.35;
   camPos.lerp(desired, 1 - Math.exp(-dt * 5));
   camera.position.copy(camPos);
   const sway = rushed && sDist > innZone.s ? Math.sin(perfNow * 1.7) * 0.3 : 0;
   camera.lookAt(pos.x + sm.tangent.x * 5, pos.y + 1.1 + sway, pos.z + sm.tangent.z * 5);
-  const targetFov = 58 + speedT * 7;
+  const targetFov = 56 + speedT * 6;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov = targetFov;
     camera.updateProjectionMatrix();

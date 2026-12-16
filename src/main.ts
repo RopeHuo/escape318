@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import './style.css';
 
 /* ============================================================
-   出逃 318 · 第一章灰盒原型
-   成都出发 → 雅安茶馆 → 泸定大渡河 → 康定夜宿 → 折多山垭口
+   出逃 318 · 两章灰盒原型
+   成都出发 → 雅安茶馆 → 泸定大渡河 → 康定夜宿 → 折多山垭口 → 新都桥 → 高尔寺山隧道 → 理塘毛垭草原
    骑行段沿样条路线，停靠段下车步行对话，抉择记录 逃避/面对/连接
    ============================================================ */
 
@@ -37,6 +37,8 @@ const titleImgEl = $<HTMLImageElement>('title-img');
 const startBtnEl = $<HTMLButtonElement>('start-btn');
 const dialogueBgEl = $<HTMLImageElement>('dialogue-bg');
 const endImgEl = $<HTMLImageElement>('end-img');
+const endKickerEl = $<HTMLElement>('end-kicker');
+const endTitleEl = $<HTMLElement>('end-title');
 const galleryEl = $<HTMLElement>('gallery');
 const IMG = (name: string) => `${import.meta.env.BASE_URL}art/keyframes/${name}`;
 
@@ -111,7 +113,9 @@ skyMesh.renderOrder = -1;
 skyMesh.frustumCulled = false;
 scene.add(skyMesh);
 
-// ---------- 路线（成都 → 折多山，压缩呈现） ----------
+// ---------- 路线（成都 → 理塘，压缩呈现；海拔按 docs/318-real-route.md 调研值） ----------
+// 控制点索引：17 折多山垭口(4298) / 20 新都桥(~3390) / 22 高尔寺山隧道口(~4014) /
+// 25 雅江低点(~2526) / 27 剪子弯山隧道口(~4206) / 29 卡子拉山(~4710) / 31 理塘(4014)
 const curve = new THREE.CatmullRomCurve3([
   new THREE.Vector3(0, 0, 0),
   new THREE.Vector3(0, 0, -120),
@@ -131,8 +135,36 @@ const curve = new THREE.CatmullRomCurve3([
   new THREE.Vector3(0, 136, -2320),
   new THREE.Vector3(0, 150, -2480),
   new THREE.Vector3(10, 158, -2600),
+  new THREE.Vector3(-30, 145, -2760),
+  new THREE.Vector3(0, 128, -2920),
+  new THREE.Vector3(20, 120, -3080),
+  new THREE.Vector3(-40, 132, -3240),
+  new THREE.Vector3(0, 146, -3400),
+  new THREE.Vector3(30, 130, -3560),
+  new THREE.Vector3(0, 98, -3720),
+  new THREE.Vector3(-20, 84, -3880),
+  new THREE.Vector3(30, 110, -4040),
+  new THREE.Vector3(0, 154, -4200),
+  new THREE.Vector3(-40, 168, -4360),
+  new THREE.Vector3(0, 175, -4520),
+  new THREE.Vector3(30, 160, -4680),
+  new THREE.Vector3(0, 146, -4840),
+  new THREE.Vector3(10, 146, -4960),
 ]);
 const ROUTE_LEN = curve.getLength();
+const CURVE_POINTS = 33;
+const _lens = curve.getLengths(800);
+function distAtParam(t: number): number {
+  const f = THREE.MathUtils.clamp(t, 0, 1) * 800;
+  const i = Math.min(799, Math.floor(f));
+  const frac = f - i;
+  return _lens[i] * (1 - frac) + _lens[i + 1] * frac;
+}
+const SUMMIT_S = distAtParam(17 / (CURVE_POINTS - 1));
+const XINDUQIAO_S = distAtParam(20 / (CURVE_POINTS - 1));
+const GAOERSI_S = distAtParam(22 / (CURVE_POINTS - 1));
+const LITANG_S = distAtParam(31 / (CURVE_POINTS - 1));
+const TOTAL_KM = 654; // 成都→理塘真实里程约数（原型压缩呈现）
 
 const UP = new THREE.Vector3(0, 1, 0);
 interface Sample { p: THREE.Vector3; tangent: THREE.Vector3; right: THREE.Vector3; u: number }
@@ -178,6 +210,7 @@ const rand = mulberry32(20261216);
   const indices: number[] = [];
   const grassA = new THREE.Color(0x46613a);
   const grassB = new THREE.Color(0x71804f);
+  const prairieC = new THREE.Color(0x8a8a5f);
   const rockC = new THREE.Color(0x7d7264);
   const snowC = new THREE.Color(0xe8edf0);
   const tmpC = new THREE.Color();
@@ -191,8 +224,18 @@ const rand = mulberry32(20261216);
       positions.push(x, y, z);
       const n = 0.5 + 0.5 * Math.sin(u * 820 + off * 2.1) * Math.sin(u * 260 - off * 0.7);
       tmpC.lerpColors(grassA, grassB, n * 0.55);
-      tmpC.lerp(rockC, THREE.MathUtils.smoothstep(y, 55, 120));
-      tmpC.lerp(snowC, THREE.MathUtils.smoothstep(y, 122, 152));
+      const relH = y - s.p.y;
+      const rockAmt = Math.min(0.85, THREE.MathUtils.smoothstep(relH, 4, 34) * 0.75 + THREE.MathUtils.smoothstep(y, 55, 120) * 0.5);
+      tmpC.lerp(rockC, rockAmt);
+      // 地面雪盖只作斑驳（垭口真实地面是碎石与残雪），雪峰本体由远山锥体承担
+      let snowAmt = THREE.MathUtils.smoothstep(y, 122, 152) * 0.35;
+      // 毛垭草原段（理塘一带，u>0.9）是高寒草甸而非积雪面
+      if (u > 0.9) {
+        const k = THREE.MathUtils.smoothstep(u, 0.9, 0.96);
+        snowAmt *= 1 - k;
+        tmpC.lerp(prairieC, k * 0.4);
+      }
+      tmpC.lerp(snowC, snowAmt);
       colors.push(tmpC.r, tmpC.g, tmpC.b);
     }
   }
@@ -332,24 +375,27 @@ scene.add(makeRibbon(3.3, 0.18, 0.1, 0xd8dde0));
   );
   const snowMat = new THREE.MeshStandardMaterial({ color: 0xe8edf0, roughness: 1, flatShading: true });
   for (let i = 0; i < 44; i++) {
-    const u = THREE.MathUtils.clamp(0.5 + (i / 44) * 0.46 + (mr() - 0.5) * 0.02, 0, 1);
+    const u = THREE.MathUtils.clamp(0.44 + (i / 44) * 0.54 + (mr() - 0.5) * 0.02, 0, 1);
+    // 雪峰只在两个真实观景点出没：折多山遥望贡嘎、理塘方向望格聂
+    const inGongga = u >= 0.44 && u <= 0.62;
+    const inLitang = u >= 0.9;
+    if (!inGongga && !inLitang) continue;
     const sm = sampleAtDist(u * ROUTE_LEN);
     const side = i % 2 === 0 ? -1 : 1;
-    const off = side * (150 + mr() * 170);
-    const h = 55 + mr() * 110;
-    const radius = h * (0.9 + mr() * 0.5);
-    const gy = heightAt(u, off);
+    const off = side * (190 + mr() * 130);
+    const h = 45 + mr() * 95;
+    const radius = h * (0.85 + mr() * 0.45);
+    // 基座锚定到路面高程下方——切勿用 heightAt 外推（远偏移会爆炸飘空）
+    const baseY = sm.p.y - 16;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(radius, h, 7), mats[i % 3]);
-    cone.position.set(sm.p.x + sm.right.x * off, gy + h / 2 - 6, sm.p.z + sm.right.z * off);
+    cone.position.set(sm.p.x + sm.right.x * off, baseY + h / 2, sm.p.z + sm.right.z * off);
     cone.rotation.y = mr() * Math.PI;
     scene.add(cone);
-    if (u > 0.72) {
-      const capH = h * 0.34;
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.27, capH, 7), snowMat);
-      cap.position.set(cone.position.x, gy + h - capH / 2 - 6, cone.position.z);
-      cap.rotation.y = cone.rotation.y;
-      scene.add(cap);
-    }
+    const capH = h * 0.34;
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.27, capH, 7), snowMat);
+    cap.position.set(cone.position.x, baseY + h - capH / 2, cone.position.z);
+    cap.rotation.y = cone.rotation.y;
+    scene.add(cap);
   }
 }
 
@@ -639,6 +685,33 @@ const ENCOUNTERS: Record<string, EncounterDef> = {
       { label: '连夜赶路（-体力 +逃避）', tag: 'escape', stamina: -18, reply: ['「年轻人……山上云大，你自己当心吧。」'], next: phoneEncounter },
     ],
   },
+  xinduqiao: {
+    id: 'xinduqiao',
+    name: '新都桥 · 摄影人',
+    lines: ['「这光……等了半小时了。」', '「小伙子，贡嘎那边云开了。拍一张，比赶一百里路值。」'],
+    choices: [
+      { label: '停下来拍一张（+连接，稍歇）', tag: 'connect', stamina: 8, reply: ['「看，杨树、溪水、藏房都在发光。路要慢慢看。」'] },
+      { label: '「赶路要紧，下次吧。」', tag: 'escape', reply: ['「唉……行吧。光是等人的，不是追人的。」'] },
+    ],
+  },
+  gaersi: {
+    id: 'gaersi',
+    name: '高尔寺山 · 隧道口',
+    lines: ['（前面是 5.7 公里长的高尔寺山隧道。老路在旁边，爬上垭口 4412 米，黑石城在云里。）', '「穿隧道，20 分钟进雅江。绕老路，风景好，但天黑前到不了。」路旁老人说。'],
+    choices: [
+      { label: '走隧道直穿（省时）', tag: 'face', reply: ['（头灯亮起，钻进山体。外面云雾翻滚，洞里只有呼吸声和胎噪。）'] },
+      { label: '绕老垭口去黑石城（耗体力）', tag: 'connect', stamina: -14, reply: ['（玛尼石堆在垭口风里立着。贡嘎在云缝里露了一角。你站了很久。）'] },
+    ],
+  },
+  litang: {
+    id: 'litang',
+    name: '理塘 · 外地骑友',
+    lines: ['「老哥，毛垭草原这风……我在这躺两天了。」', '「我……家里等着我回去相亲呢。越骑越远，越远越不想回。」'],
+    choices: [
+      { label: '坐下喝酥油茶，听他说完（+连接）', tag: 'connect', stamina: 6, reply: ['「没人催你。路是骑出来的，回去也是回去。慢慢想。」他笑了，眼睛有点红。'] },
+      { label: '「加油，路还长。」骑车离开', tag: 'escape', stamina: -6, reply: ['（后视镜里他还坐在草地上，车倒在旁边。风把草吹伏了一片。）'] },
+    ],
+  },
 };
 
 // ---------- 停靠点 ----------
@@ -685,6 +758,10 @@ function addZone(id: string, name: string, sDist: number, npcColor: number, late
 const teahouseZone = addZone('teahouse', '雅安茶馆', 680, 0x6b6f66, 8.5);
 const bridgeZone = addZone('bridge', '泸定大渡河', 1320, 0x8a3b34, 5.4);
 const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
+const xinduqiaoZone = addZone('xinduqiao', '新都桥', XINDUQIAO_S, 0x7a6a4a, 8.5);
+const gaersiZone = addZone('gaersi', '高尔寺山隧道口', GAOERSI_S - 90, 0x5c6066, 8.5);
+const litangZone = addZone('litang', '理塘毛垭草原', LITANG_S, 0x8a5a3a, 8.5);
+void xinduqiaoZone; void gaersiZone; void litangZone;
 
 // 茶馆 / 旅馆建筑
 {
@@ -831,6 +908,78 @@ const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
   scene.add(lights);
 }
 
+// 高尔寺山隧道（全长 5682m，洞口海拔约 4000m；原型压缩呈现约 190m）
+function buildTunnel(s0: number, s1: number, signTitle: string, signSub: string) {
+  const step = 15;
+  const archSegs = 11;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  const rows: THREE.Vector3[][] = [];
+  for (let d = s0; d <= s1 + 1; d += step) {
+    const sm = sampleAtDist(d);
+    const row: THREE.Vector3[] = [];
+    for (let j = 0; j < archSegs; j++) {
+      const th = Math.PI - (j / (archSegs - 1)) * Math.PI;
+      const x = Math.cos(th) * 5.6;
+      const y = Math.sin(th) * 4.4 + 0.05;
+      row.push(new THREE.Vector3(sm.p.x + sm.right.x * x, sm.p.y + y, sm.p.z + sm.right.z * x));
+    }
+    rows.push(row);
+  }
+  rows.forEach((row) => row.forEach((v) => positions.push(v.x, v.y, v.z)));
+  for (let i = 0; i < rows.length - 1; i++) {
+    for (let j = 0; j < archSegs - 1; j++) {
+      const a = i * archSegs + j, b = a + 1, c = a + archSegs, e = c + 1;
+      indices.push(a, c, b, b, c, e);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x232629, roughness: 1, side: THREE.DoubleSide })));
+  for (const [pd, forward] of [[s0, false], [s1, true]] as const) {
+    const sm = sampleAtDist(pd);
+    const shape = new THREE.Shape();
+    shape.absarc(0, 0, 5.7, 0, Math.PI, false);
+    shape.lineTo(-5.7, 0);
+    const hole = new THREE.Path();
+    hole.moveTo(-4.5, 0); hole.lineTo(-4.5, 4.3); hole.lineTo(4.5, 4.3); hole.lineTo(4.5, 0); hole.lineTo(-4.5, 0);
+    shape.holes.push(hole);
+    const portal = new THREE.Mesh(
+      new THREE.ShapeGeometry(shape, 24),
+      new THREE.MeshStandardMaterial({ color: 0x7e8388, roughness: 1, side: THREE.DoubleSide }),
+    );
+    portal.position.set(sm.p.x, sm.p.y + 0.05, sm.p.z);
+    portal.scale.set(1, 0.79, 1);
+    if (forward) portal.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 0.05, sm.p.z + sm.tangent.z);
+    else portal.lookAt(sm.p.x - sm.tangent.x, sm.p.y + 0.05, sm.p.z - sm.tangent.z);
+    scene.add(portal);
+  }
+  const sm0 = sampleAtDist(s0);
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(3.4, 1.15),
+    new THREE.MeshBasicMaterial({ map: makeSignTexture(signTitle, signSub, '#3c4145', '#e8e2d4') }),
+  );
+  sign.position.set(sm0.p.x - sm0.tangent.x * 0.3, sm0.p.y + 4.9, sm0.p.z - sm0.tangent.z * 0.3);
+  sign.lookAt(sm0.p.x - sm0.tangent.x * 3, sm0.p.y + 4.9, sm0.p.z - sm0.tangent.z * 3);
+  scene.add(sign);
+  const lightGeo = new THREE.PlaneGeometry(2.2, 0.55);
+  const lights = new THREE.InstancedMesh(lightGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0 }), 9);
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 9; i++) {
+    const d = s0 + 12 + i * ((s1 - s0 - 24) / 8);
+    const sm = sampleAtDist(d);
+    dummy.position.set(sm.p.x, sm.p.y + 4.35, sm.p.z);
+    dummy.lookAt(sm.p.x + sm.tangent.x, sm.p.y + 4.35, sm.p.z + sm.tangent.z);
+    dummy.rotateX(Math.PI / 2);
+    dummy.updateMatrix();
+    lights.setMatrixAt(i, dummy.matrix);
+  }
+  scene.add(lights);
+}
+buildTunnel(GAOERSI_S - 95, GAOERSI_S + 95, '高尔寺山隧道', 'G318 · 海拔约 4000m');
+
 // 泸定铁索桥意象（与车行道平行的大渡河另一侧）
 {
   const sm = sampleAtDist(bridgeZone.s);
@@ -876,6 +1025,50 @@ const innZone = addZone('inn', '康定旅馆', 1950, 0x7a5c48, 8.5);
   }
 }
 
+// 新都桥河谷藏房 + 理塘城镇民居（第二章）
+{
+  function villageHouses(zone: Zone, count: number, span: number, seed: number) {
+    const vr = mulberry32(seed);
+    const facs = [0xe6e0d0, 0x9a8d7c, 0x8b8d90].map((b) => makeFacadeTexture(b));
+    for (let i = 0; i < count; i++) {
+      const d = zone.s - span / 2 + (i / Math.max(1, count - 1)) * span + (vr() - 0.5) * 18;
+      const sm = sampleAtDist(THREE.MathUtils.clamp(d, 0, ROUTE_LEN - 1));
+      const side = i % 2 === 0 ? -1 : 1;
+      const off = side * (15 + vr() * 14);
+      const h = 2.8 + vr() * 2.6;
+      const house = new THREE.Mesh(
+        new THREE.BoxGeometry(5 + vr() * 3, h, 4 + vr() * 2),
+        new THREE.MeshStandardMaterial({ map: facs[i % facs.length], roughness: 1 }),
+      );
+      house.position.set(sm.p.x + sm.right.x * off, heightAt(sm.u, off) + h / 2 - 0.2, sm.p.z + sm.right.z * off);
+      house.rotation.y = Math.atan2(sm.tangent.x, sm.tangent.z) + (vr() - 0.5) * 0.35;
+      scene.add(house);
+    }
+  }
+  villageHouses(xinduqiaoZone, 9, 260, 1001);
+  villageHouses(litangZone, 12, 320, 2002);
+
+  function roadSignAt(sPos: number, title: string, sub: string) {
+    const sm = sampleAtDist(sPos);
+    const pos = sm.p.clone().addScaledVector(sm.right, 6.4);
+    const poleM = new THREE.Mesh(
+      new THREE.BoxGeometry(0.14, 2.6, 0.14),
+      new THREE.MeshStandardMaterial({ color: 0x555b60, roughness: 0.8 }),
+    );
+    poleM.position.set(pos.x, sm.p.y + 1.3, pos.z);
+    const board = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.8, 1.4),
+      new THREE.MeshBasicMaterial({ map: makeSignTexture(title, sub) }),
+    );
+    board.position.set(pos.x, sm.p.y + 2.4, pos.z);
+    board.lookAt(pos.x - sm.tangent.x, sm.p.y + 2.4, pos.z - sm.tangent.z);
+    scene.add(poleM, board);
+  }
+  roadSignAt(distAtParam(25 / (CURVE_POINTS - 1)), '雅江', '海拔约 2530m');
+  roadSignAt(distAtParam(27 / (CURVE_POINTS - 1)), '天路十八弯', '剪子弯山观景台');
+  roadSignAt(distAtParam(29 / (CURVE_POINTS - 1)), '卡子拉山垭口', '海拔 4718m');
+}
+
 // 雅安 318 零公里标志牌（川藏线起点，真实地标）
 {
   const sm = sampleAtDist(teahouseZone.s);
@@ -911,12 +1104,12 @@ for (let i = 0; i < 3; i++) {
     g.add(leg);
   }
   scene.add(g);
-  yaks.push({ group: g, s: ROUTE_LEN - 320 + i * 110, phase: i * 2.1, lastHit: -99 });
+  yaks.push({ group: g, s: SUMMIT_S - 340 + i * 110, phase: i * 2.1, lastHit: -99 });
 }
 
 // 垭口经幡
 {
-  const end = sampleAtDist(ROUTE_LEN - 12);
+  const end = sampleAtDist(SUMMIT_S - 10);
   const p1 = end.p.clone().addScaledVector(end.right, -7); p1.y += 3.4;
   const p2 = end.p.clone().addScaledVector(end.right, 7); p2.y += 3.4;
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x6b5a44, roughness: 1 });
@@ -993,6 +1186,7 @@ const clouds: THREE.Sprite[] = [];
 type Mode = 'ride' | 'walk' | 'dialogue' | 'ended';
 let mode: Mode = 'ride';
 let started = false;
+let chapter1Done = false;
 let sDist = 10;
 let speed = 0;
 let lateral = 0;
@@ -1041,6 +1235,9 @@ const KEYFRAME_BY_ID: Record<string, string> = {
   bridge: '03-luding-repair.jpg',
   inn: '04-kangding-night.jpg',
   phone: '04-kangding-night.jpg',
+  xinduqiao: '07-xinduqiao-valley.jpg',
+  gaersi: '08-gaoershan-tunnel.jpg',
+  litang: '09-litang-maoya.jpg',
 };
 const GALLERY: { file: string; label: string }[] = [
   { file: '01-dawn-departure-chengdu.jpg', label: '成都出发' },
@@ -1049,6 +1246,9 @@ const GALLERY: { file: string; label: string }[] = [
   { file: '04-kangding-night.jpg', label: '康定夜宿' },
   { file: '05-zhedduo-climb.jpg', label: '折多山爬升' },
   { file: '06-pass-summit-sunset.jpg', label: '垭口日落' },
+  { file: '07-xinduqiao-valley.jpg', label: '新都桥河谷' },
+  { file: '08-gaoershan-tunnel.jpg', label: '高尔寺山隧道' },
+  { file: '09-litang-maoya.jpg', label: '理塘毛垭草原' },
 ];
 
 // ---------- 对话系统 ----------
@@ -1195,11 +1395,14 @@ function buildGallery() {
   }
 }
 function triggerSummit() {
+  chapter1Done = true;
   mode = 'ended';
   speed = 0;
   promptEl.hidden = true;
   dialogueEl.hidden = true;
   dialogueBgEl.hidden = true;
+  endKickerEl.textContent = '折多山垭口 · 海拔 4298 m';
+  endTitleEl.textContent = '云海之上';
   endImgEl.src = IMG('06-pass-summit-sunset.jpg');
   buildGallery();
   endpanelEl.hidden = false;
@@ -1222,7 +1425,60 @@ function triggerSummit() {
       endTextEl.textContent = ending.text;
       endChoicesEl.innerHTML = '';
       endStatsEl.textContent =
-        `旅程统计 · 逃避 ${tags.escape} / 面对 ${tags.face} / 连接 ${tags.connect} · 体力 ${Math.round(stamina)} · 车况 ${Math.round(bikeCond)} · 成都出发 ${Math.round((sDist / ROUTE_LEN) * 317)} km`;
+        `旅程统计 · 逃避 ${tags.escape} / 面对 ${tags.face} / 连接 ${tags.connect} · 体力 ${Math.round(stamina)} · 车况 ${Math.round(bikeCond)} · 成都出发 ${Math.round((sDist / ROUTE_LEN) * TOTAL_KM)} km`;
+      const again = document.createElement('button');
+      again.textContent = '再骑一次';
+      again.addEventListener('click', () => window.location.reload());
+      endActionsEl.appendChild(again);
+      const cont = document.createElement('button');
+      cont.textContent = '继续西行 · 第二章 新都桥 → 理塘';
+      cont.addEventListener('click', () => {
+        endpanelEl.hidden = true;
+        mode = 'ride';
+        speed = 0;
+        const sm = sampleAtDist(sDist);
+        const pos = sm.p.clone().addScaledVector(sm.right, lateral);
+        camPos.copy(pos).addScaledVector(sm.tangent, -9);
+        camPos.y = pos.y + 3.4;
+        setObjective('翻过折多山，下坡去新都桥 · 下一站 新都桥');
+        flash('第二章开始 · 前方下坡进入新都桥河谷');
+      });
+      endActionsEl.appendChild(cont);
+    });
+    endChoicesEl.appendChild(btn);
+  }
+}
+
+function triggerLitang() {
+  mode = 'ended';
+  speed = 0;
+  promptEl.hidden = true;
+  dialogueEl.hidden = true;
+  dialogueBgEl.hidden = true;
+  endKickerEl.textContent = '理塘毛垭草原 · 海拔 4014 m';
+  endTitleEl.textContent = '天空之城';
+  endImgEl.src = IMG('09-litang-maoya.jpg');
+  buildGallery();
+  endpanelEl.hidden = false;
+  endTextEl.textContent =
+    '毛垭草原在风里铺开，无量河蜿蜒，理塘的藏房在远处亮起灯。这一路的沉默，是时候有个回音了。';
+  endChoicesEl.innerHTML = '';
+  endStatsEl.textContent = '';
+  endActionsEl.innerHTML = '';
+  const endings: { label: string; tag: TagKey; text: string }[] = [
+    { label: '留一晚，陪骑友把话说完', tag: 'connect', text: '酥油茶续了三碗。他说起家里、说起没寄出的信，最后自己笑了：「回去吧，慢慢骑。」——这句话，像是说给你听的。' },
+    { label: '天黑前向巴塘赶路', tag: 'escape', text: '你跨上车继续向西。草原在后视镜里缩小，路在前方拉直。有些话听一半，也够了。' },
+    { label: '给母亲打个电话：我到理塘了', tag: 'face', text: '「妈，我到理塘了，海拔四千多。……嗯，头不晕，草原老好看了。」电话那头静了两秒，然后笑了。' },
+  ];
+  for (const ending of endings) {
+    const btn = document.createElement('button');
+    btn.textContent = ending.label;
+    btn.addEventListener('click', () => {
+      tags[ending.tag]++;
+      endTextEl.textContent = ending.text;
+      endChoicesEl.innerHTML = '';
+      endStatsEl.textContent =
+        `旅程统计 · 逃避 ${tags.escape} / 面对 ${tags.face} / 连接 ${tags.connect} · 体力 ${Math.round(stamina)} · 车况 ${Math.round(bikeCond)} · 成都出发 ${Math.round((sDist / ROUTE_LEN) * TOTAL_KM)} km（全程约 2149 km，理塘为压缩呈现终点）`;
       const again = document.createElement('button');
       again.textContent = '再骑一次';
       again.addEventListener('click', () => window.location.reload());
@@ -1271,7 +1527,8 @@ function updateRide(dt: number) {
   lean += (-steerSmooth * 0.5 - lean) * Math.min(1, dt * 7);
 
   sDist += speed * dt;
-  if (sDist >= ROUTE_LEN - 24) { triggerSummit(); return; }
+  if (!chapter1Done && sDist >= SUMMIT_S - 18) { triggerSummit(); return; }
+  if (sDist >= ROUTE_LEN - 24) { triggerLitang(); return; }
 
   const sm = sampleAtDist(sDist);
   const pos = sm.p.clone().addScaledVector(sm.right, lateral);
@@ -1311,13 +1568,13 @@ function updateRide(dt: number) {
   // 目标提示
   const next = nearestTodoZone();
   if (!next) {
-    setObjective(sDist > innZone.s + 150 ? '翻过折多山——在垭口日落前抵达' : '继续向西，前往康定');
+    setObjective(sDist > LITANG_S - 200 ? '抵达理塘毛垭草原——向西到路的尽头' : '继续向西，前往下一站');
   } else if (Math.abs(sDist - next.s) < 60) {
     setObjective(speed < 1.6 ? `已抵达 ${next.name}，停车按 E 下车` : `前方 ${next.name}，松油门停靠`);
   } else if (next.s - sDist < 240) {
     setObjective(`前方 ${next.name} 约 ${Math.round(next.s - sDist)} m · 提前刹车，靠边停车`);
   } else {
-    setObjective(`沿 318 向西 · 下一站 ${next.name}`);
+    setObjective(!chapter1Done && next.s > SUMMIT_S ? '翻过折多山——在垭口日落前抵达' : `沿 318 向西 · 下一站 ${next.name}`);
   }
   // 提示符
   const near = zoneNearPlayer();
@@ -1406,7 +1663,7 @@ function updateHud() {
   speedEl.textContent = String(Math.round(speed * 3.6));
   const sm = sampleAtDist(Math.min(sDist, ROUTE_LEN - 1));
   altitudeEl.textContent = `海拔 ${Math.round(510 + sm.p.y * 24)} m`;
-  distanceEl.textContent = `成都出发 ${Math.round((sDist / ROUTE_LEN) * 317)} km`;
+  distanceEl.textContent = `成都出发 ${Math.round((sDist / ROUTE_LEN) * TOTAL_KM)} km`;
   staminaFill.style.width = `${stamina}%`;
   bikeFill.style.width = `${bikeCond}%`;
   tagEscapeEl.textContent = String(tags.escape);
@@ -1423,30 +1680,35 @@ const SKY_STOPS = [
 const SUN_DAY = new THREE.Color(0xffe3b3);
 const SUN_SET = new THREE.Color(0xff9a55);
 function updateSky() {
-  const t = sDist / ROUTE_LEN;
-  const sunset = smoothstep(0.82, 1, t);
+  // 两段日落：折多山垭口（第一章高潮）与理塘毛垭草原（第二章终点），中间回到白天
+  const sunset1 = smoothstep(SUMMIT_S - 450, SUMMIT_S, sDist) * (1 - smoothstep(SUMMIT_S, SUMMIT_S + 500, sDist));
+  const sunset2 = smoothstep(ROUTE_LEN - 550, ROUTE_LEN, sDist);
+  const sunset = Math.max(sunset1, sunset2);
   let top: THREE.Color, horizon: THREE.Color, bottom: THREE.Color;
-  if (t < 0.5) {
-    const k = t / 0.5;
-    top = SKY_STOPS[0].top.clone().lerp(SKY_STOPS[1].top, k);
-    horizon = SKY_STOPS[0].horizon.clone().lerp(SKY_STOPS[1].horizon, k);
-    bottom = SKY_STOPS[0].bottom.clone().lerp(SKY_STOPS[1].bottom, k);
+  if (sDist < SUMMIT_S) {
+    const k = THREE.MathUtils.clamp(sDist / SUMMIT_S, 0, 1) * 0.75;
+    top = SKY_STOPS[0].top.clone().lerp(SKY_STOPS[1].top, k).lerp(SKY_STOPS[2].top, sunset1);
+    horizon = SKY_STOPS[0].horizon.clone().lerp(SKY_STOPS[1].horizon, k).lerp(SKY_STOPS[2].horizon, sunset1);
+    bottom = SKY_STOPS[0].bottom.clone().lerp(SKY_STOPS[1].bottom, k).lerp(SKY_STOPS[2].bottom, sunset1);
   } else {
-    top = SKY_STOPS[1].top.clone().lerp(SKY_STOPS[2].top, sunset);
-    horizon = SKY_STOPS[1].horizon.clone().lerp(SKY_STOPS[2].horizon, sunset);
-    bottom = SKY_STOPS[1].bottom.clone().lerp(SKY_STOPS[2].bottom, sunset);
+    top = SKY_STOPS[1].top.clone().lerp(SKY_STOPS[2].top, sunset2);
+    horizon = SKY_STOPS[1].horizon.clone().lerp(SKY_STOPS[2].horizon, sunset2);
+    bottom = SKY_STOPS[1].bottom.clone().lerp(SKY_STOPS[2].bottom, sunset2);
   }
   skyUniforms.topColor.value.copy(top);
   skyUniforms.horizonColor.value.copy(horizon);
   skyUniforms.bottomColor.value.copy(bottom);
   (scene.background as THREE.Color).copy(horizon);
   (scene.fog as THREE.FogExp2).color.copy(horizon);
-  const climb = smoothstep(innZone.s + 120, ROUTE_LEN - 350, sDist);
-  let density = 0.0015 + climb * 0.0028 + (rushed ? climb * 0.0015 : 0);
-  if (t > 0.965) density = 0.002;
+  // 雾随海拔：高垭口与爬升段浓雾，河谷低点通透
+  const altY = heroBike.group.position.y;
+  const climb = THREE.MathUtils.smoothstep(altY, 70, 150);
+  let density = 0.001 + climb * 0.0016;
+  if (rushed && sDist > innZone.s && sDist < SUMMIT_S + 200) density += 0.0012;
+  if (sunset > 0.7) density = Math.min(density, 0.0016);
   (scene.fog as THREE.FogExp2).density = density;
-  sun.intensity = 1.55 - smoothstep(0.85, 1, t) * 0.45;
-  sun.color.lerpColors(SUN_DAY, SUN_SET, smoothstep(0.85, 1, t));
+  sun.intensity = 1.55 - sunset * 0.45;
+  sun.color.lerpColors(SUN_DAY, SUN_SET, sunset);
   headlight.intensity = 16 + sunset * 26;
 }
 
@@ -1483,12 +1745,11 @@ function animate() {
   if (mode === 'ride') updateRide(dt);
   else if (mode === 'walk' || mode === 'dialogue') updateWalk(dt);
   else if (mode === 'ended') {
-    const sm = sampleAtDist(ROUTE_LEN - 30);
     const center = heroBike.group.position;
     const ang = perfNow * 0.07;
     const desired = new THREE.Vector3(
       center.x + Math.sin(ang) * 10,
-      sm.p.y + 3.2,
+      center.y + 3.2,
       center.z + Math.cos(ang) * 10,
     );
     camPos.lerp(desired, 1 - Math.exp(-dt * 1.5));
@@ -1505,7 +1766,7 @@ function animate() {
 document.querySelectorAll<HTMLElement>('.marker').forEach((m) => {
   const id = m.dataset.zone;
   const zone = zones.find((z) => z.id === id);
-  const frac = id === 'summit' ? 0.98 : zone ? zone.s / ROUTE_LEN : 0;
+  const frac = id === 'summit' ? SUMMIT_S / ROUTE_LEN : zone ? zone.s / ROUTE_LEN : 0;
   m.style.left = `${frac * 100}%`;
 });
 

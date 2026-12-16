@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>出逃 318 · 第一章原型</title>
+    <title>出逃 318 · 成都→理塘（两章原型）</title>
   </head>
   <body>
     <div id="app"></div>
@@ -14,7 +14,7 @@
       <div class="title-card">
         <div class="title-kicker">318 国道 · 川藏南线 · 第一章</div>
         <h1>出逃 318</h1>
-        <p>一个人，骑着一辆旧摩托，从成都去拉萨。<br />这一章：成都 → 折多山，海拔 512m → 4298m。</p>
+        <p>一个人，骑着一辆旧摩托，从成都去拉萨。<br />两章路：成都 → 折多山 → 理塘，海拔 512m → 4298m → 4014m。</p>
         <button id="start-btn">出发</button>
         <div class="title-controls">按住 W 出发 · S 刹车 · A/D 压弯 · E 下车与交谈（WASD 步行）</div>
       </div>
@@ -22,7 +22,7 @@
 
     <header id="topbar">
       <div class="title">出逃 318</div>
-      <div class="subtitle">第一章 · 成都 → 折多山（灰盒原型）</div>
+      <div class="subtitle">成都 → 理塘 · 两章灰盒原型</div>
     </header>
 
     <div id="status">
@@ -52,9 +52,11 @@
         <span class="marker" data-zone="bridge">泸定</span>
         <span class="marker" data-zone="inn">康定</span>
         <span class="marker" data-zone="summit">折多山</span>
+        <span class="marker" data-zone="xinduqiao">新都桥</span>
+        <span class="marker" data-zone="litang">理塘</span>
       </div>
       <div id="progress-labels">
-        <span>成都</span><span>318 向西</span><span>垭口 4300 m</span>
+        <span>成都</span><span>318 向西</span><span>理塘 4014 m</span>
       </div>
     </div>
 

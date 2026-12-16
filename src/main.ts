@@ -459,7 +459,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
   foliageGeo.computeVertexNormals();
-  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, envMapIntensity: 0.15 }), 170)];
+  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, envMapIntensity: 0.15 }), 170)];
   const trunkParts: THREE.BufferGeometry[] = [];
   const mainTrunk = new THREE.CylinderGeometry(0.13, 0.19, 1.5, 7);
   mainTrunk.translate(0, 0.75, 0);
@@ -705,7 +705,7 @@ const paintTex = canvasTex(256, 256, (ctx, r) => {
   ctx.fillRect(0, 170, 256, 86);
 }, 11);
 const jacketTex = canvasTex(256, 256, (ctx, r) => {
-  ctx.fillStyle = '#2c2f33';
+  ctx.fillStyle = '#3a3e42';
   ctx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 1400; i++) {
     ctx.fillStyle = `rgba(255,255,255,${r() * 0.05})`;
@@ -719,7 +719,7 @@ const jacketTex = canvasTex(256, 256, (ctx, r) => {
     ctx.lineTo(x, 256);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(200,200,200,0.22)';
+  ctx.strokeStyle = 'rgba(205,205,205,0.3)';
   ctx.lineWidth = 1.5;
   for (let i = 0; i < 22; i++) {
     ctx.beginPath();
@@ -823,6 +823,12 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
   // 地面勒脚深色带
   ctx.fillStyle = 'rgba(28,26,24,0.4)';
   ctx.fillRect(0, 230, 128, 26);
+  ctx.fillStyle = '#4a3826';
+  ctx.fillRect(52, 196, 24, 60);
+  ctx.fillStyle = 'rgba(20,16,12,0.8)';
+  ctx.fillRect(52, 196, 24, 5);
+  ctx.fillStyle = 'rgba(220,190,140,0.9)';
+  ctx.fillRect(70, 226, 3, 3);
   for (let row = 0; row < 5; row++) {
     for (let colI = 0; colI < 3; colI++) {
       const x = 18 + colI * 38 + (r() - 0.5) * 5;

@@ -475,7 +475,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     trunkParts.push(branch);
   }
   const trunkGeo = mergeGeometries(trunkParts)!;
-  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 170);
+  const trunks = new THREE.InstancedMesh(trunkGeo, new THREE.MeshStandardMaterial({ color: 0x4a3826, roughness: 1 }), 170);
   const dummy = new THREE.Object3D();
   let placedTrees = 0;
   for (let guard = 0; guard < 3000 && placedTrees < 170; guard++) {
@@ -558,13 +558,13 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
   const tufts = new THREE.InstancedMesh(
     tuftGeo,
     new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1 }),
-    260,
+    340,
   );
   tufts.name = 'terrain';
   const td = new THREE.Object3D();
   const tCol = new THREE.Color();
   let placedTufts = 0;
-  for (let guard = 0; guard < 3000 && placedTufts < 260; guard++) {
+  for (let guard = 0; guard < 4000 && placedTufts < 340; guard++) {
     const u = rand();
     const sm = sampleAtDist(u * ROUTE_LEN);
     if (sm.p.y > 100) continue;
@@ -579,7 +579,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     tufts.setColorAt(placedTufts, tCol.setHSL(0.25, 0.15, 0.72 + rand() * 0.25));
     placedTufts++;
   }
-  for (let i = placedTufts; i < 260; i++) {
+  for (let i = placedTufts; i < 340; i++) {
     td.position.set(0, -50, 0);
     td.scale.set(0, 0, 0);
     td.updateMatrix();
@@ -962,6 +962,16 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     awning.position.set(mesh.position.x + s.right.x * side * (bw / 2 + 0.5), mesh.position.y - h / 2 + 2.45, mesh.position.z + s.right.z * side * (bw / 2 + 0.5));
     awning.rotation.y = mesh.rotation.y;
     scene.add(awning);
+    if (rand() < 0.5) {
+      const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.7, 0.35), new THREE.MeshStandardMaterial({ color: 0x8a857a, roughness: 1 }));
+      chimney.position.set(
+        mesh.position.x + s.right.x * side * (bw / 2 - 0.7),
+        mesh.position.y + h / 2 + 0.55,
+        mesh.position.z + s.right.z * side * (bw / 2 - 0.7),
+      );
+      chimney.rotation.y = mesh.rotation.y;
+      scene.add(chimney);
+    }
     const drainPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, h, 6), new THREE.MeshStandardMaterial({ color: 0x3c4145, roughness: 0.6, metalness: 0.4 }));
     drainPipe.position.set(
       mesh.position.x + s.right.x * side * (bw / 2 + 0.08) + s.tangent.x * (bd / 2 - 0.25),

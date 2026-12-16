@@ -435,7 +435,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const tier = i / 21;
     const ang = i * 2.4 + pineRand() * 0.5;
     const rad = 1.0 - tier * 0.6;
-    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.85 + pineRand() * 0.7, 7);
+    const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.85 + pineRand() * 0.7, 10, 3);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.85, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
       new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.125 + (pineRand() - 0.5) * 0.12, Math.sin(ang) * rad * 0.55),
@@ -459,7 +459,21 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
   foliageGeo.computeVertexNormals();
-  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, envMapIntensity: 0.15 }), 170)];
+  // 顶点色明暗层次：下部垂枝深、上部新梢亮，破除整树同一平色
+  {
+    const cols = new Float32Array(fp.count * 3);
+    for (let vi = 0; vi < fp.count; vi++) {
+      const vx = fp.getX(vi), vy = fp.getY(vi), vz = fp.getZ(vi);
+      const hgt = THREE.MathUtils.clamp((vy - 1.2) / 3.8, 0, 1);
+      const patch = 0.5 + 0.5 * Math.sin(vx * 9.3 + vz * 7.1 + vy * 5.7);
+      const lum = 0.62 + hgt * 0.5 + (patch - 0.5) * 0.22;
+      cols[vi * 3] = lum * 0.92;
+      cols[vi * 3 + 1] = lum * 1.06;
+      cols[vi * 3 + 2] = lum * 0.88;
+    }
+    foliageGeo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  }
+  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, envMapIntensity: 0.15, vertexColors: true }), 170)];
   const trunkParts: THREE.BufferGeometry[] = [];
   const mainTrunk = new THREE.CylinderGeometry(0.13, 0.19, 1.5, 7);
   mainTrunk.translate(0, 0.75, 0);
@@ -609,16 +623,16 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
   }
   function makePeakGeo(radius: number, height: number, seed: number): THREE.BufferGeometry {
     // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
-    const profile: [number, number][] = [[1, 0], [0.9, 0.14], [0.72, 0.3], [0.76, 0.42], [0.52, 0.58], [0.58, 0.66], [0.32, 0.8], [0.16, 0.9], [0.01, 1]];
+    const profile: [number, number][] = [[1, 0], [0.96, 0.07], [0.88, 0.16], [0.8, 0.24], [0.7, 0.32], [0.74, 0.42], [0.6, 0.52], [0.66, 0.6], [0.48, 0.68], [0.52, 0.75], [0.34, 0.83], [0.22, 0.9], [0.12, 0.95], [0.01, 1]];
     const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
-    const geo = new THREE.LatheGeometry(pts, 31);
+    const geo = new THREE.LatheGeometry(pts, 47);
     const p = geo.getAttribute('position');
     const cols = new Float32Array(p.count * 3);
     for (let vi = 0; vi < p.count; vi++) {
       const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
       const ang = Math.atan2(vz, vx);
       const hgt = vy / height;
-      const n = Math.sin(ang * 3 + seed) * 0.38 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.16 + Math.sin(ang * 13 + seed * 4.7) * 0.07;
+      const n = Math.sin(ang * 3 + seed) * 0.38 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.16 + Math.sin(ang * 13 + seed * 4.7) * 0.07 + Math.sin(ang * 23 + seed * 7.3 + vy * 0.35) * 0.035;
       const radial = 1 + n * (1 - hgt * 0.4);
       p.setXYZ(vi, vx * radial, vy + Math.sin(ang * 5 + seed) * height * 0.03 * (1 - hgt), vz * radial);
       const patch = 0.5 + 0.5 * Math.sin(ang * 9 + seed * 3 + vy * 0.2);
@@ -1065,14 +1079,14 @@ function buildBike(): BikeBuild {
   const wheels: THREE.Group[] = [];
   for (const z of [0.78, -0.72]) {
     const wg = new THREE.Group();
-    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.09, 10, 24), tireMat);
+    const tire = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.09, 14, 36), tireMat);
     tire.rotation.y = Math.PI / 2;
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 6, 20), metalMat);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.025, 8, 28), metalMat);
     rim.rotation.y = Math.PI / 2;
     wg.add(tire, rim);
-    for (let sp = 0; sp < 3; sp++) {
-      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.4, 0.03), metalMat);
-      spoke.rotation.x = (sp * Math.PI) / 3;
+    for (let sp = 0; sp < 6; sp++) {
+      const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.39, 0.016), metalMat);
+      spoke.rotation.x = (sp * Math.PI) / 6;
       wg.add(spoke);
     }
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.18, 10), metalMat);
@@ -1475,7 +1489,8 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   const wallTex = plasterTex.clone();
   wallTex.needsUpdate = true;
   wallTex.repeat.set(Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
-  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ map: wallTex, color: wall, roughness: 1 }));
+  const wallMat = new THREE.MeshStandardMaterial({ map: wallTex, color: wall, roughness: 1 });
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
   walls.position.y = h / 2;
   g.add(walls);
   const stoneBase = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, 0.5, d + 0.18), new THREE.MeshStandardMaterial({ color: 0x6e6a62, roughness: 1 }));
@@ -1507,12 +1522,15 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
     post.position.set(sx * (w / 2 - 0.18), h / 2, d / 2 + 0.04);
     g.add(post);
   }
-  // 双坡瓦屋顶（沿纵深方向起脊），替代之前的金字塔锥顶
-  const roofMat = new THREE.MeshStandardMaterial({ map: tileTex, color: 0xcccccc, roughness: 1, side: THREE.DoubleSide });
+  // 双坡瓦屋顶（沿纵深方向起脊），替代之前的金字塔锥顶；瓦纹理按坡面尺寸克隆重复防拉伸
   const halfW = w / 2 + 0.35;
   const rise = 1.7;
   const slopeLen = Math.hypot(halfW, rise);
   const slopeAng = Math.atan2(rise, halfW);
+  const roofTex = tileTex.clone();
+  roofTex.needsUpdate = true;
+  roofTex.repeat.set(Math.max(1, Math.round(slopeLen / 1.6)), Math.max(2, Math.round(d / 1.6)));
+  const roofMat = new THREE.MeshStandardMaterial({ map: roofTex, color: 0xcccccc, roughness: 1, side: THREE.DoubleSide });
   for (const sx of [-1, 1]) {
     const slab = new THREE.Mesh(new THREE.BoxGeometry(slopeLen, 0.09, d + 0.5), roofMat);
     slab.position.set(sx * halfW / 2, h + rise / 2, 0);
@@ -1525,7 +1543,7 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   gableShape.lineTo(0, rise);
   gableShape.lineTo(-w / 2, 0);
   for (const sz of [-1, 1]) {
-    const gable = new THREE.Mesh(new THREE.ShapeGeometry(gableShape), roofMat);
+    const gable = new THREE.Mesh(new THREE.ShapeGeometry(gableShape), wallMat);
     gable.position.set(0, h, sz * (d / 2));
     if (sz < 0) gable.rotation.y = Math.PI;
     g.add(gable);

@@ -474,6 +474,9 @@ scene.add(makeRibbon(-3.3, 0.18, 0.1, 0xffffff, wornPaintTexture));
 scene.add(makeRibbon(3.3, 0.18, 0.1, 0xffffff, wornPaintTexture));
 scene.add(makeRibbon(-4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
 scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
+// 轮胎抛光带（车辙磨亮区，比路面深一档，同沥青纹理）
+scene.add(makeRibbon(-0.42, 0.55, 0.075, 0xa8adb0, asphaltTexture));
+scene.add(makeRibbon(0.42, 0.55, 0.075, 0xa8adb0, asphaltTexture));
 
 // 中线虚线
 {
@@ -666,6 +669,42 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
   scene.add(rocks);
 }
 
+// 路旁树桩与倒木（近景地面构件：侧皮深、截面浅）
+{
+  const stumpLeeGeo = new THREE.CylinderGeometry(0.17, 0.23, 0.52, 9);
+  stumpLeeGeo.translate(0, 0.26, 0);
+  const stumpTopGeo = new THREE.CylinderGeometry(0.175, 0.175, 0.05, 9);
+  stumpTopGeo.translate(0, 0.53, 0);
+  const stumpCount = 46;
+  const stumpSides = new THREE.InstancedMesh(stumpLeeGeo, new THREE.MeshStandardMaterial({ color: 0x54402c, roughness: 1 }), stumpCount);
+  const stumpTops = new THREE.InstancedMesh(stumpTopGeo, new THREE.MeshStandardMaterial({ color: 0xb99a6b, roughness: 1 }), stumpCount);
+  const sd2 = new THREE.Object3D();
+  let placedStumps = 0;
+  for (let guard = 0; guard < 1200 && placedStumps < stumpCount; guard++) {
+    const u = rand();
+    const sm = sampleAtDist(u * ROUTE_LEN);
+    if (sm.p.y > 92) continue;
+    const side = rand() < 0.5 ? -1 : 1;
+    const off = side * (5.5 + rand() * 24);
+    sd2.position.set(sm.p.x + sm.right.x * off, heightAt(u, off) - 0.04, sm.p.z + sm.right.z * off);
+    sd2.rotation.set((rand() - 0.5) * 0.16, rand() * Math.PI * 2, (rand() - 0.5) * 0.16);
+    const sc = 0.7 + rand() * 0.8;
+    sd2.scale.set(sc, sc * (0.8 + rand() * 0.5), sc);
+    sd2.updateMatrix();
+    stumpSides.setMatrixAt(placedStumps, sd2.matrix);
+    stumpTops.setMatrixAt(placedStumps, sd2.matrix);
+    placedStumps++;
+  }
+  sd2.position.set(0, -50, 0);
+  sd2.scale.set(0, 0, 0);
+  sd2.updateMatrix();
+  for (let i = placedStumps; i < stumpCount; i++) {
+    stumpSides.setMatrixAt(i, sd2.matrix);
+    stumpTops.setMatrixAt(i, sd2.matrix);
+  }
+  scene.add(stumpSides, stumpTops);
+}
+
 // 路旁草丛（近景地面细节：交叉面片 + 绘制叶片纹理）
 {
   const grassTex = canvasTex(128, 128, (ctx, r) => {
@@ -794,7 +833,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
       scene.add(sat);
     }
     const capH = h * 0.34;
-    const cap = new THREE.Mesh(makePeakGeo(radius * 0.27, capH, i * 3.1 + 11), snowMat);
+    const cap = new THREE.Mesh(makePeakGeo(radius * 0.27, capH, i * 1.7 + 3), snowMat);
     cap.position.set(cone.position.x, baseY + h - capH, cone.position.z);
     cap.rotation.y = cone.rotation.y;
     scene.add(cap);
@@ -1242,6 +1281,8 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     new THREE.MeshStandardMaterial({ color: 0x8b959c, roughness: 0.7, metalness: 0.4 }),
     postCount,
   );
+  const reflGeo = new THREE.BoxGeometry(0.05, 0.1, 0.02);
+  const refls = new THREE.InstancedMesh(reflGeo, new THREE.MeshStandardMaterial({ color: 0x9c2b1e, roughness: 0.35, emissive: 0x3a0d08 }), postCount);
   for (let i = 0; i < postCount; i++) {
     const d = (i / postCount) * ROUTE_LEN;
     const sm = sampleAtDist(d);
@@ -1250,8 +1291,12 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     dummy.rotation.set(0, Math.atan2(sm.tangent.x, sm.tangent.z), 0);
     dummy.updateMatrix();
     posts.setMatrixAt(i, dummy.matrix);
+    // 反光钉：立柱朝路面侧小红片
+    dummy.position.set(sm.p.x + sm.right.x * side * 3.97, sm.p.y + 0.52, sm.p.z + sm.right.z * side * 3.97);
+    dummy.updateMatrix();
+    refls.setMatrixAt(i, dummy.matrix);
   }
-  scene.add(posts);
+  scene.add(posts, refls);
 }
 
 // ---------- 摩托车 ----------
@@ -1284,6 +1329,20 @@ function buildBike(): BikeBuild {
     disc.rotation.z = Math.PI / 2;
     disc.position.x = 0.06;
     wg.add(hub, disc);
+    if (z < 0) {
+      // 后链轮：左侧齿盘 + 12 齿（链条侧，步行侧视可见）
+      const sprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.015, 18), darkMat);
+      sprocket.rotation.z = Math.PI / 2;
+      sprocket.position.x = -0.075;
+      wg.add(sprocket);
+      for (let ti = 0; ti < 12; ti++) {
+        const a = (ti / 12) * Math.PI * 2;
+        const tooth = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.03, 0.026), darkMat);
+        tooth.position.set(-0.075, Math.cos(a) * 0.105, Math.sin(a) * 0.105);
+        tooth.rotation.x = -a;
+        wg.add(tooth);
+      }
+    }
     wg.position.set(0, 0.34, z);
     g.add(wg);
     wheels.push(wg);

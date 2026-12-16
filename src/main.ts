@@ -1139,6 +1139,28 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
         }
       }
     }
+    // 空调外机（成都自建房标配，隔台挂一台，朝向 ±z 立面）
+    if (i % 2 === 0) {
+      const ry2 = mesh.rotation.y;
+      const lxx2 = Math.cos(ry2), lxz2 = -Math.sin(ry2);
+      const lzx2 = Math.sin(ry2), lzz2 = Math.cos(ry2);
+      const fsign = i % 4 === 0 ? 1 : -1;
+      const acOff = ((i % 3) - 1) * bw * 0.22;
+      const acBase1 = lxx2 * acOff + lzx2 * fsign * (bd / 2 + 0.18);
+      const acBase2 = lxz2 * acOff + lzz2 * fsign * (bd / 2 + 0.18);
+      const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.55, 0.3), new THREE.MeshStandardMaterial({ color: 0xa8abad, roughness: 0.6, metalness: 0.3 }));
+      acBox.position.set(mesh.position.x + acBase1, mesh.position.y - h * 0.02, mesh.position.z + acBase2);
+      acBox.rotation.y = ry2;
+      const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0x35383b, roughness: 0.9 }));
+      acFan.position.set(
+        mesh.position.x + lxx2 * acOff + lzx2 * fsign * (bd / 2 + 0.34),
+        mesh.position.y - h * 0.02,
+        mesh.position.z + lxz2 * acOff + lzz2 * fsign * (bd / 2 + 0.34),
+      );
+      acFan.rotation.x = Math.PI / 2;
+      acFan.rotateY(ry2);
+      scene.add(acBox, acFan);
+    }
     if (rand() < 0.4) {
       const gableMat = new THREE.MeshStandardMaterial({ color: 0x4a4d4f, roughness: 1 });
       const gHalf = bw / 2 + 0.3;
@@ -1297,6 +1319,27 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     refls.setMatrixAt(i, dummy.matrix);
   }
   scene.add(posts, refls);
+  // 国道里程碑（左侧白桩+黑顶，间距约 145m）
+  {
+    const mileCount = 48;
+    const mileGeo = new THREE.BoxGeometry(0.3, 0.8, 0.18);
+    mileGeo.translate(0, 0.4, 0);
+    const mileTopGeo = new THREE.BoxGeometry(0.32, 0.14, 0.2);
+    mileTopGeo.translate(0, 0.73, 0);
+    const miles = new THREE.InstancedMesh(mileGeo, new THREE.MeshStandardMaterial({ color: 0xd8d2c2, roughness: 1 }), mileCount);
+    const mileTops = new THREE.InstancedMesh(mileTopGeo, new THREE.MeshStandardMaterial({ color: 0x2e2e2e, roughness: 1 }), mileCount);
+    for (let i = 0; i < mileCount; i++) {
+      const d = ((i + 0.5) / mileCount) * ROUTE_LEN;
+      const sm = sampleAtDist(d);
+      const off = -4.75;
+      dummy.position.set(sm.p.x + sm.right.x * off, heightAt(sm.u, off), sm.p.z + sm.right.z * off);
+      dummy.rotation.set(0, Math.atan2(sm.tangent.x, sm.tangent.z), 0);
+      dummy.updateMatrix();
+      miles.setMatrixAt(i, dummy.matrix);
+      mileTops.setMatrixAt(i, dummy.matrix);
+    }
+    scene.add(miles, mileTops);
+  }
 }
 
 // ---------- 摩托车 ----------
@@ -1548,6 +1591,9 @@ function buildBike(): BikeBuild {
   const neckCurtain = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.16, 12), jacketMat);
   neckCurtain.position.set(0, 1.49, -0.1);
   neckCurtain.rotation.x = 0.32;
+  const neckTail = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.17, 0.035), jacketMat);
+  neckTail.position.set(0, 1.39, -0.2);
+  neckTail.rotation.x = 0.5;
   const neckRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.22, 10), jacketMat);
   neckRoll.rotation.z = Math.PI / 2;
   const collar = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 8, 14), jacketMat);
@@ -1644,11 +1690,15 @@ function buildBike(): BikeBuild {
   const belt = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.09, 0.03), strapMat);
   belt.position.set(0, 0.99, -0.27);
   belt.rotation.x = 0.32;
-  rider.add(torso, hips, jacketHem, neckRoll, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRim, helmetRearLight, strapL, strapR, belt, neckCurtain);
+  rider.add(torso, hips, jacketHem, neckRoll, head, helmet, visor, chinBar, helmetPeak, rollBag, backPanel, backHump, seam1, seam2, reflector, helmetSpoiler, helmetStripe, helmetRim, helmetRearLight, strapL, strapR, belt, neckCurtain, neckTail);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
     shoulder.scale.set(1.45, 0.85, 1);
     shoulder.position.set(sx * 0.28, 1.4, 0.02);
+    const shoulderShell = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 8), seamMat);
+    shoulderShell.scale.set(1.3, 0.55, 0.95);
+    shoulderShell.position.set(sx * 0.28, 1.47, 0.03);
+    shoulderShell.rotation.z = sx * -0.25;
     const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.26, 4, 10), jacketLight);
     upperArm.position.set(sx * 0.28, 1.28, 0.14);
     upperArm.rotation.x = 0.55;
@@ -1674,7 +1724,7 @@ function buildBike(): BikeBuild {
     elbowPad.position.set(sx * 0.33, 1.22, 0.3);
     const kneePad = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), jacketMat);
     kneePad.position.set(sx * 0.27, 0.72, 0.24);
-    rider.add(shoulder, upperArm, forearm, elbowPad, glove, thigh, shin, kneePad, boot);
+    rider.add(shoulder, shoulderShell, upperArm, forearm, elbowPad, glove, thigh, shin, kneePad, boot);
   }
   g.add(rider);
   return { group: g, rider, wheels };
@@ -1869,6 +1919,17 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
       shutterR.position.set(wx + 0.62, h * 0.62, d / 2 + 0.05);
       g.add(frame, pane, shutterL, shutterR);
     }
+  }
+  // 正面空调外机 + 排水管（步行近景）
+  {
+    const acBoxB = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.55, 0.3), new THREE.MeshStandardMaterial({ color: 0xa8abad, roughness: 0.6, metalness: 0.3 }));
+    acBoxB.position.set(w * 0.3, h * 0.66, d / 2 + 0.18);
+    const acFanB = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0x35383b, roughness: 0.9 }));
+    acFanB.rotation.x = Math.PI / 2;
+    acFanB.position.set(w * 0.3, h * 0.66, d / 2 + 0.34);
+    const drain = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, h * 0.62, 6), new THREE.MeshStandardMaterial({ color: 0x8b959c, roughness: 0.7 }));
+    drain.position.set(w * 0.3 + 0.45, h * 0.34, d / 2 + 0.08);
+    g.add(acBoxB, acFanB, drain);
   }
   // 侧墙与背墙窗（避免步行视角看到整面空白墙）
   for (const sx of [-1, 1]) {
@@ -3018,6 +3079,11 @@ function updateSky() {
   skyUniforms.bottomColor.value.copy(bottom);
   (scene.background as THREE.Color).copy(horizon);
   (scene.fog as THREE.FogExp2).color.copy(horizon);
+  // 云层随天色染色（日落时云带暖橙，不再是纯白贴片）
+  {
+    const cloudTint = horizon.clone().lerp(new THREE.Color(0xffffff), 0.5);
+    for (const cl of clouds) (cl.material as THREE.SpriteMaterial).color.copy(cloudTint);
+  }
   // 雾随海拔：高垭口与爬升段浓雾，河谷低点通透
   const altY = heroBike.group.position.y;
   const climb = THREE.MathUtils.smoothstep(altY, 70, 150);

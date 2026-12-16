@@ -907,6 +907,7 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     const ftex = facades[i % facades.length].clone();
     ftex.needsUpdate = true;
     ftex.offset.set(rand(), rand() * 0.3);
+    ftex.repeat.set(Math.max(1, Math.round(bw / 3)), 1);
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(bw, h, bd),
       new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }),
@@ -1231,7 +1232,7 @@ function buildBike(): BikeBuild {
   const jacketLight = new THREE.MeshStandardMaterial({ map: jacketTex, color: 0xd8d8d8, roughness: 0.85 });
   const pantsMat = new THREE.MeshStandardMaterial({ color: 0x474d42, roughness: 0.95 });
   const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9b48f, roughness: 0.8 });
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.24, 0.58, 14), jacketMat);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.26, 0.58, 14), jacketMat);
   torso.scale.set(1, 1, 0.78);
   torso.position.set(0, 1.18, -0.05);
   torso.rotation.x = 0.32;

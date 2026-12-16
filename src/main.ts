@@ -438,7 +438,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xdcc7a4, asphaltTexture));
     const eg = new THREE.ConeGeometry((0.34 + pineRand() * 0.22) * (1 - tier * 0.45), 1.35 + pineRand() * 0.6, 7);
     const droopDir = new THREE.Vector3(Math.cos(ang) * 0.88, -0.72, Math.sin(ang) * 0.88).normalize();
     const m4 = new THREE.Matrix4().compose(
-      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.14, Math.sin(ang) * rad * 0.55),
+      new THREE.Vector3(Math.cos(ang) * rad * 0.55, 1.5 + i * 0.14 + (pineRand() - 0.5) * 0.12, Math.sin(ang) * rad * 0.55),
       new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), droopDir),
       new THREE.Vector3(1.05 + pineRand() * 0.5, 1, 1.05 + pineRand() * 0.5),
     );
@@ -836,7 +836,7 @@ function makeFacadeTexture(base: number): THREE.CanvasTexture {
       const w = 15 + Math.floor(r() * 7);
       const h = 20 + Math.floor(r() * 8);
       const lit = r() < 0.16;
-      if (r() < 0.3) continue;
+      if (r() < 0.38) continue;
       ctx.fillStyle = '#3a3f45';
       ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
       if (lit) {

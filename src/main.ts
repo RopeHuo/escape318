@@ -458,7 +458,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     fp.setXYZ(vi, vx + (vx / rl) * n, vy + n * 0.5, vz + (vz / rl) * n);
   }
   foliageGeo.computeVertexNormals();
-  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true }), 170)];
+  const coneLayers = [new THREE.InstancedMesh(foliageGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true, envMapIntensity: 0.4 }), 170)];
   const trunkParts: THREE.BufferGeometry[] = [];
   const mainTrunk = new THREE.CylinderGeometry(0.13, 0.19, 1.5, 7);
   mainTrunk.translate(0, 0.75, 0);
@@ -501,7 +501,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   const treeColor = new THREE.Color();
   for (let i = 0; i < 170; i++) {
-    treeColor.setHSL(0.3 + rand() * 0.04, 0.38, 0.17 + rand() * 0.1);
+    treeColor.setHSL(0.3 + rand() * 0.04, 0.42, 0.13 + rand() * 0.08);
     for (const layer of coneLayers) layer.setColorAt(i, treeColor);
   }
   for (const layer of coneLayers) {
@@ -531,6 +531,61 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
   }
   if (rocks.instanceColor) rocks.instanceColor.needsUpdate = true;
   scene.add(rocks);
+}
+
+// 路旁草丛（近景地面细节：交叉面片 + 绘制叶片纹理）
+{
+  const grassTex = canvasTex(128, 128, (ctx, r) => {
+    ctx.clearRect(0, 0, 128, 128);
+    for (let i = 0; i < 46; i++) {
+      const x = 10 + r() * 108;
+      const hgt = 46 + r() * 70;
+      const lean = (r() - 0.5) * 36;
+      ctx.fillStyle = `hsl(${82 + Math.floor(r() * 22)},42%,${22 + r() * 20}%)`;
+      ctx.beginPath();
+      ctx.moveTo(x - 3.5, 128);
+      ctx.quadraticCurveTo(x + lean * 0.3, 128 - hgt * 0.6, x + lean, 128 - hgt);
+      ctx.quadraticCurveTo(x + lean * 0.3 + 3, 128 - hgt * 0.55, x + 3.5, 128);
+      ctx.fill();
+    }
+  }, 77);
+  const planeA = new THREE.PlaneGeometry(0.75, 0.55);
+  planeA.translate(0, 0.27, 0);
+  const planeB = planeA.clone();
+  planeB.rotateY(Math.PI / 2);
+  const tuftGeo = mergeGeometries([planeA, planeB])!;
+  const tufts = new THREE.InstancedMesh(
+    tuftGeo,
+    new THREE.MeshStandardMaterial({ map: grassTex, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 1 }),
+    260,
+  );
+  tufts.name = 'terrain';
+  const td = new THREE.Object3D();
+  const tCol = new THREE.Color();
+  let placedTufts = 0;
+  for (let guard = 0; guard < 3000 && placedTufts < 260; guard++) {
+    const u = rand();
+    const sm = sampleAtDist(u * ROUTE_LEN);
+    if (sm.p.y > 100) continue;
+    const side = rand() < 0.5 ? -1 : 1;
+    const off = side * (4.5 + rand() * 26);
+    td.position.set(sm.p.x + sm.right.x * off, heightAt(u, off), sm.p.z + sm.right.z * off);
+    td.rotation.set(0, rand() * Math.PI, 0);
+    const sc = 0.7 + rand() * 0.8;
+    td.scale.set(sc, sc * (0.8 + rand() * 0.5), sc);
+    td.updateMatrix();
+    tufts.setMatrixAt(placedTufts, td.matrix);
+    tufts.setColorAt(placedTufts, tCol.setHSL(0.25, 0.15, 0.72 + rand() * 0.25));
+    placedTufts++;
+  }
+  for (let i = placedTufts; i < 260; i++) {
+    td.position.set(0, -50, 0);
+    td.scale.set(0, 0, 0);
+    td.updateMatrix();
+    tufts.setMatrixAt(i, td.matrix);
+  }
+  if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
+  scene.add(tufts);
 }
 
 // 远山（雪山）
@@ -841,18 +896,26 @@ function makeSignTexture(title: string, sub: string, bg = '#e8e2d4', fg = '#2c2c
     roofSlab.position.set(mesh.position.x, mesh.position.y + h / 2 + 0.11, mesh.position.z);
     roofSlab.rotation.y = mesh.rotation.y;
     scene.add(mesh, roofSlab);
-    if (rand() < 0.55) {
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.6, metalness: 0.3 }));
-      tank.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.4, mesh.position.y + h / 2 + 0.55, mesh.position.z + (rand() - 0.5) * bd * 0.4);
+    if (rand() < 0.75) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.95, 10), new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.6, metalness: 0.3 }));
+      tank.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.4, mesh.position.y + h / 2 + 0.65, mesh.position.z + (rand() - 0.5) * bd * 0.4);
       scene.add(tank);
     }
-    if (rand() < 0.5) {
-      const panel = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.06, 1.15), new THREE.MeshStandardMaterial({ color: 0x1d2c4a, roughness: 0.25, metalness: 0.4 }));
+    if (rand() < 0.65) {
+      const panel = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.06, 1.35), new THREE.MeshStandardMaterial({ color: 0x1d2c4a, roughness: 0.25, metalness: 0.4 }));
       panel.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.35, mesh.position.y + h / 2 + 0.45, mesh.position.z + (rand() - 0.5) * bd * 0.35);
       panel.rotation.y = mesh.rotation.y + (rand() - 0.5) * 0.3;
       panel.rotation.x = -0.28;
       scene.add(panel);
     }
+    const stairwell = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.95, 1.3), new THREE.MeshStandardMaterial({ map: ftex, roughness: 1 }));
+    stairwell.position.set(mesh.position.x + (rand() - 0.5) * bw * 0.45, mesh.position.y + h / 2 + 0.6, mesh.position.z + (rand() - 0.5) * bd * 0.45);
+    stairwell.rotation.y = mesh.rotation.y;
+    scene.add(stairwell);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, bd * 0.72), new THREE.MeshStandardMaterial({ color: 0x7a4a3a, roughness: 0.9 }));
+    awning.position.set(mesh.position.x + s.right.x * side * (bw / 2 + 0.5), mesh.position.y - h / 2 + 2.45, mesh.position.z + s.right.z * side * (bw / 2 + 0.5));
+    awning.rotation.y = mesh.rotation.y;
+    scene.add(awning);
   }
 }
 
@@ -1272,7 +1335,7 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
     downspout.position.set(sx * (halfW + 0.05), h / 2, d / 2 + 0.15);
     g.add(gutter, downspout);
   }
-  const paneLit = new THREE.MeshBasicMaterial({ color: 0xffb45c });
+  const paneLit = new THREE.MeshStandardMaterial({ color: 0x3a2c1c, emissive: 0xff9a44, emissiveIntensity: 0.55, roughness: 0.4 });
   const paneDark = new THREE.MeshStandardMaterial({ color: 0x1d242e, roughness: 0.3, metalness: 0.2 });
   if (windows) {
     for (let fy = 0; fy < 2; fy++) {

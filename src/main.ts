@@ -486,7 +486,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     dummy.position.set(s.p.x + s.right.x * off, heightAt(u, off), s.p.z + s.right.z * off);
     dummy.rotation.set((rand() - 0.5) * 0.1, rand() * Math.PI * 2, (rand() - 0.5) * 0.1);
     const sc = 0.8 + rand() * 0.9;
-    dummy.scale.set(sc, sc, sc);
+    dummy.scale.set(sc * (0.88 + rand() * 0.3), sc * (0.9 + rand() * 0.3), sc * (0.88 + rand() * 0.3));
     dummy.updateMatrix();
     for (const layer of coneLayers) layer.setMatrixAt(placedTrees, dummy.matrix);
     trunks.setMatrixAt(placedTrees, dummy.matrix);
@@ -529,14 +529,17 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     return geo;
   }
   function makePeakGeo(radius: number, height: number, seed: number): THREE.BufferGeometry {
-    const geo = new THREE.ConeGeometry(radius, height, 11, 5);
+    // Lathe 凹面山形轮廓（坡面内收）+ 角向位移，避免直边棱锥感
+    const profile: [number, number][] = [[1, 0], [0.84, 0.22], [0.58, 0.48], [0.34, 0.72], [0.12, 0.9], [0.01, 1]];
+    const pts = profile.map(([rf, hf]) => new THREE.Vector2(Math.max(0.001, radius * rf), hf * height));
+    const geo = new THREE.LatheGeometry(pts, 11);
     const p = geo.getAttribute('position');
     for (let vi = 0; vi < p.count; vi++) {
       const vx = p.getX(vi), vy = p.getY(vi), vz = p.getZ(vi);
       const ang = Math.atan2(vz, vx);
-      const hgt = (vy + height / 2) / height;
-      const n = Math.sin(ang * 3 + seed) * 0.16 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.09;
-      const radial = 1 + n * (1 - hgt * 0.55);
+      const hgt = vy / height;
+      const n = Math.sin(ang * 3 + seed) * 0.17 + Math.sin(ang * 7 + seed * 2.1 + vy * 0.12) * 0.09;
+      const radial = 1 + n * (1 - hgt * 0.4);
       p.setXYZ(vi, vx * radial, vy + Math.sin(ang * 5 + seed) * height * 0.03 * (1 - hgt), vz * radial);
     }
     geo.computeVertexNormals();
@@ -557,7 +560,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     // 基座锚定到路面高程下方——切勿用 heightAt 外推（远偏移会爆炸飘空）
     const baseY = sm.p.y - 16;
     const cone = new THREE.Mesh(makePeakGeo(radius, h, i * 1.7 + 3), mats[i % 3]);
-    cone.position.set(sm.p.x + sm.right.x * off, baseY + h / 2, sm.p.z + sm.right.z * off);
+    cone.position.set(sm.p.x + sm.right.x * off, baseY, sm.p.z + sm.right.z * off);
     cone.rotation.y = mr() * Math.PI;
     scene.add(cone);
     if (mr() < 0.7) {
@@ -565,7 +568,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
       const sat = new THREE.Mesh(makePeakGeo(radius * 0.45, satH, i * 2.3 + 7), mats[(i + 1) % 3]);
       sat.position.set(
         cone.position.x + sm.right.x * side * radius * 0.4 + sm.tangent.x * (mr() - 0.5) * radius * 0.9,
-        baseY + satH / 2,
+        baseY,
         cone.position.z + sm.right.z * side * radius * 0.4 + sm.tangent.z * (mr() - 0.5) * radius * 0.9,
       );
       sat.rotation.y = mr() * Math.PI;
@@ -573,7 +576,7 @@ scene.add(makeRibbon(4.35, 0.55, 0.03, 0xcbb894, asphaltTexture));
     }
     const capH = h * 0.34;
     const cap = new THREE.Mesh(makePeakGeo(radius * 0.27, capH, i * 3.1 + 11), snowMat);
-    cap.position.set(cone.position.x, baseY + h - capH / 2, cone.position.z);
+    cap.position.set(cone.position.x, baseY + h - capH, cone.position.z);
     cap.rotation.y = cone.rotation.y;
     scene.add(cap);
   }
@@ -960,6 +963,16 @@ function buildBike(): BikeBuild {
   const topLid = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.42), lidMat);
   topLid.position.set(0, 1.03, -0.8);
   g.add(topBox, topLid);
+  const rollBagTop = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.52, 12), new THREE.MeshStandardMaterial({ color: 0x4a4d42, roughness: 1 }));
+  rollBagTop.rotation.z = Math.PI / 2;
+  rollBagTop.position.set(0, 1.2, -0.8);
+  g.add(rollBagTop);
+  for (const strapX of [-0.16, 0.16]) {
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.016, 6, 16), darkMat);
+    strap.rotation.y = Math.PI / 2;
+    strap.position.set(strapX, 1.2, -0.8);
+    g.add(strap);
+  }
   const windshield = new THREE.Mesh(
     new THREE.PlaneGeometry(0.44, 0.42),
     new THREE.MeshStandardMaterial({ color: 0xbfd4da, transparent: true, opacity: 0.32, roughness: 0.15, side: THREE.DoubleSide }),
@@ -1027,8 +1040,8 @@ function buildBike(): BikeBuild {
   rider.add(torso, hips, head, helmet, visor, chinBar, rollBag, backPanel, reflector, helmetSpoiler, helmetStripe, helmetRearLight, strapL, strapR, belt);
   for (const sx of [-1, 1]) {
     const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), jacketLight);
-    shoulder.scale.set(1, 0.8, 1);
-    shoulder.position.set(sx * 0.24, 1.4, 0.02);
+    shoulder.scale.set(1.3, 0.8, 1);
+    shoulder.position.set(sx * 0.27, 1.4, 0.02);
     const upperArm = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.26, 4, 10), jacketLight);
     upperArm.position.set(sx * 0.28, 1.28, 0.14);
     upperArm.rotation.x = 0.55;
@@ -1046,7 +1059,9 @@ function buildBike(): BikeBuild {
     shin.rotation.x = 0.25;
     const boot = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.09, 0.26), darkMat);
     boot.position.set(sx * 0.26, 0.4, 0.1);
-    rider.add(shoulder, upperArm, forearm, glove, thigh, shin, boot);
+    const elbowPad = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 8), jacketMat);
+    elbowPad.position.set(sx * 0.33, 1.22, 0.3);
+    rider.add(shoulder, upperArm, forearm, elbowPad, glove, thigh, shin, boot);
   }
   g.add(rider);
   return { group: g, rider, wheels };
@@ -1159,6 +1174,11 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
   const ridgeCap = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.09, d + 0.6), roofMat);
   ridgeCap.position.set(0, h + rise + 0.04, 0);
   g.add(ridgeCap);
+  for (const sx of [-1, 1]) {
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, d + 0.5), woodMat);
+    fascia.position.set(sx * (halfW - 0.02), h + 0.02, 0);
+    g.add(fascia);
+  }
   const paneLit = new THREE.MeshBasicMaterial({ color: 0xffb45c });
   const paneDark = new THREE.MeshStandardMaterial({ color: 0x1d242e, roughness: 0.3, metalness: 0.2 });
   if (windows) {
@@ -1190,7 +1210,13 @@ function makeBuilding(w: number, h: number, d: number, wall: number, roofColor: 
     const sPane = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.78), sx < 0 ? paneDark : paneLit);
     sPane.position.set(sx * (w / 2 + 0.07), h * 0.58, -d * 0.08);
     sPane.rotation.y = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
-    g.add(sFrame, sPane);
+    const mullV = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.78, 0.05), woodMat);
+    mullV.position.set(sx * (w / 2 + 0.09), h * 0.58, -d * 0.08);
+    const mullH = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.58), woodMat);
+    mullH.position.set(sx * (w / 2 + 0.09), h * 0.58, -d * 0.08);
+    const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, d * 0.9), woodMat);
+    sideBeam.position.set(sx * (w / 2 + 0.04), h * 0.84, 0);
+    g.add(sFrame, sPane, mullV, mullH, sideBeam);
   }
   const backPane = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.9), paneDark);
   backPane.position.set(w * 0.16, h * 0.6, -d / 2 - 0.02);
@@ -2206,12 +2232,12 @@ function updateRide(dt: number) {
   }
   // 相机：距离与 FOV 随速变化（速度感主要来自镜头，而不是极速）
   const speedT = speed / maxSpeed;
-  const desired = pos.clone().addScaledVector(sm.tangent, -(8 + speedT * 2.4));
-  desired.y = pos.y + 3.1 + speedT * 0.5;
+  const desired = pos.clone().addScaledVector(sm.tangent, -(6.2 + speedT * 1.6));
+  desired.y = pos.y + 2.3 + speedT * 0.4;
   camPos.lerp(desired, 1 - Math.exp(-dt * 5));
   camera.position.copy(camPos);
   const sway = rushed && sDist > innZone.s ? Math.sin(perfNow * 1.7) * 0.3 : 0;
-  camera.lookAt(pos.x + sm.tangent.x * 6, pos.y + 1.25 + sway, pos.z + sm.tangent.z * 6);
+  camera.lookAt(pos.x + sm.tangent.x * 5, pos.y + 1.1 + sway, pos.z + sm.tangent.z * 5);
   const targetFov = 58 + speedT * 7;
   if (Math.abs(camera.fov - targetFov) > 0.05) {
     camera.fov = targetFov;
@@ -2257,7 +2283,7 @@ function updateWalk(dt: number) {
     return;
   }
 
-  const desired = walkPos.clone().add(new THREE.Vector3(7, 5.5, 9));
+  const desired = walkPos.clone().add(new THREE.Vector3(5, 3.2, 6.5));
   camPos.lerp(desired, 1 - Math.exp(-dt * 4));
   camera.position.copy(camPos);
   camera.lookAt(walkPos.x, walkPos.y + 1.3, walkPos.z);
